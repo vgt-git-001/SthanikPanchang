@@ -1,0 +1,165 @@
+package com.example.sthanik_panchang.model
+
+import android.os.Parcelable
+import kotlinx.parcelize.Parcelize
+import kotlinx.serialization.Serializable
+
+@Serializable
+@Parcelize
+data class LocationData(
+    val latitude: Double,
+    val longitude: Double,
+    val altitude: Double = 0.0,
+    val timezoneId: String = "Asia/Kolkata"
+) : Parcelable
+
+@Serializable
+@Parcelize
+data class PanchangElement(
+    val number: Int,
+    val name: String,
+    val progress: Double, // 0.0 to 1.0
+    val endTimeUtc: Long, // Unix timestamp in UTC
+    val endTimeLocal: String, // Formatted local time
+    val durationMinutes: Double
+) : Parcelable
+
+@Serializable
+@Parcelize
+data class Muhurta(
+    val number: Int,
+    val name: String,
+    val startTimeUtc: Long,
+    val endTimeUtc: Long,
+    val startTimeLocal: String,
+    val endTimeLocal: String,
+    val isCurrent: Boolean
+) : Parcelable
+
+@Serializable
+@Parcelize
+data class TimeWindow(
+    val name: String,
+    val startTimeLocal: String,
+    val endTimeLocal: String
+) : Parcelable
+
+@Serializable
+@Parcelize
+data class SthanikPanchang(
+    val date: Long, // Unix timestamp at 00:00 local time
+    val julianDate: Double = 0.0,
+    val sunrise: Long, // Unix timestamp UTC
+    val sunset: Long, // Unix timestamp UTC
+    val moonrise: Long?,
+    val moonset: Long?,
+    val tithi: PanchangElement,
+    val nakshatra: PanchangElement,
+    val yoga: PanchangElement,
+    val karana: PanchangElement,
+    val vara: PanchangElement, // Weekday
+    val paksha: String,
+    val lunarMonth: String,
+    val lunarMonthNumber: Int = 0,
+    val isAdhika: Boolean = false,
+    val ritu: String,
+    val ayana: String,
+    val shakaSamvat: Int = 0,
+    val samvatsara: String = "",
+    val sunriseTithiName: String = "",
+    val sunriseTithiNumber: Int = 0,
+    val sunrisePaksha: String = "",
+    val sunRashi: String,
+    val moonRashi: String,
+    val muhurtas: List<Muhurta> = emptyList(),
+    val abhijitMuhurta: TimeWindow? = null,
+    val rahuKaalam: TimeWindow? = null,
+    val yamaganda: TimeWindow? = null,
+    val gulikaKaalam: TimeWindow? = null,
+    val sankranti: TimeWindow? = null,
+    val labels: UiLabels = UiLabels(), // Added for translations
+    val isCalculated: Boolean = false
+) : Parcelable
+
+@Serializable
+@Parcelize
+data class UiLabels(
+    val appTitle: String = "Sthanik Panchang",
+    val sunrise: String = "Sunrise",
+    val sunset: String = "Sunset",
+    val moonrise: String = "Moonrise",
+    val moonset: String = "Moonset",
+    val tithi: String = "Tithi",
+    val nakshatra: String = "Nakshatra",
+    val yoga: String = "Yoga",
+    val karana: String = "Karana",
+    val vara: String = "Vara",
+    val masa: String = "Masa",
+    val paksha: String = "Paksha",
+    val ritu: String = "Ritu",
+    val ayana: String = "Ayana",
+    val sunRashi: String = "Sun Rashi",
+    val moonRashi: String = "Moon Rashi",
+    val abhijitMuhurta: String = "Abhijit Muhurta",
+    val rahuKaalam: String = "Rahu Kaalam",
+    val yamaganda: String = "Yamaganda",
+    val gulikaKaalam: String = "Gulika Kaalam",
+    val kalaCalculation: String = "Kala Calculation",
+    val lunarInfo: String = "Lunar Info",
+    val currentMuhurta: String = "Current Muhurta",
+    val endsAt: String = "Ends: %s",
+    val adhika: String = "Adhika",
+    val sankranti: String = "Sankranti",
+    val reminders: String = "Reminders",
+    val muhurtaReminders: String = "Muhurta Reminders",
+    val shaka: String = "Shaka",
+    val samvatsara: String = "Samvatsara",
+    val julianDate: String = "Julian Date"
+) : Parcelable
+
+@Serializable
+@Parcelize
+data class AppPreferences(
+    val ayanamsaType: AyanamsaType = AyanamsaType.LAHIRI_CHITRA,
+    val lunarMonthSystem: LunarMonthSystem = LunarMonthSystem.AMANTA,
+    val languageScript: LanguageScript = LanguageScript.SANSKRIT_IAST,
+    val notificationEnabled: Boolean = true,
+    val showJulianDate: Boolean = false,
+    val muhurtaReminders: Set<Int> = emptySet(),
+    val manualLocationEnabled: Boolean = false,
+    val manualLatitude: Double = 0.0,
+    val manualLongitude: Double = 0.0,
+    val manualCityName: String? = null,
+    val isPremium: Boolean = false // Added to handle user selecable location restriction
+) : Parcelable
+
+@Serializable
+enum class AyanamsaType {
+    LAHIRI_CHITRA, // Chitra Paksha (Default)
+    RAMAN,        // Raman Ayanamsa
+    KRISHNAMURTI, // Krishnamurti Ayanamsa
+    YUKTESHWAR    // Yukteshwar Ayanamsa
+}
+
+@Serializable
+enum class LunarMonthSystem {
+    AMANTA,     // Month ends at Amavasya (New Moon)
+    PURNIMANTA  // Month ends at Purnima (Full Moon)
+}
+
+@Serializable
+enum class LanguageScript {
+    SANSKRIT_IAST,
+    SANSKRIT_DEVANAGARI,
+    HINDI_DEVANAGARI,
+    MARATHI_DEVANAGARI,
+    TAMIL,
+    TELUGU
+}
+
+enum class SettingsDialogType {
+    LOCATION,
+    LANGUAGE,
+    CALCULATION,
+    NOTIFICATIONS
+}
