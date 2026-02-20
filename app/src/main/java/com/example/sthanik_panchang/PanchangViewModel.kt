@@ -22,6 +22,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
+import java.time.Instant
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
 
 class PanchangViewModel(application: Application) : AndroidViewModel(application) {
@@ -46,6 +50,7 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
     private val preferencesManager = PreferencesManager(application)
     private val workManager = WorkManager.getInstance(application)
     private var refreshJob: Job? = null
+    private var lastCalculationDate: Long = 0
 
     init {
         viewModelScope.launch {
@@ -59,7 +64,7 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
                 }
 
                 locationToUse?.let { location ->
-                    calculatePanchang(location, prefs, uiState.value.selectedDate)
+                    calculatePanchang(location, prefs, uiState.value.selectedDate, forceReminders = true)
                 }
             }
         }
@@ -101,17 +106,13 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
         refreshJob = viewModelScope.launch {
             while (isActive) {
                 delay(60000) // 1 minute
-                // Auto-refresh only for the "current" view, not if a specific date is selected?
-                // Actually, if selectedDate is "now", we should refresh.
-                if (Math.abs(uiState.value.selectedDate - System.currentTimeMillis()) < 60000) {
-                     calculatePanchang(locationData, uiState.value.preferences, System.currentTimeMillis())
-                }
+                calculatePanchang(locationData, uiState.value.preferences, uiState.value.selectedDate)
             }
         }
     }
 
     fun updateSelectedDate(timestamp: Long) {
-        _uiState.update { it.copy(selectedDate = timestamp, isLoading = true) }
+        _uiState.update { it.copy(selectedDate = timestamp) }
         val location = uiState.value.location
         if (location != null) {
             calculatePanchang(location, uiState.value.preferences, timestamp)
@@ -120,7 +121,12 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun calculatePanchang(locationData: LocationData, prefs: AppPreferences, timestamp: Long) {
+    private fun calculatePanchang(
+        locationData: LocationData, 
+        prefs: AppPreferences, 
+        selectedTimestamp: Long,
+        forceReminders: Boolean = false
+    ) {
         viewModelScope.launch {
             try {
                 val iflag = when (prefs.ayanamsaType) {
@@ -134,24 +140,43 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
                 val localizer = LocalizerFactory.getLocalizer(prefs.languageScript, getApplication())
                 val calculator = PanchangCalculator(swe)
 
-                val panchang = calculator.calculate(
-                    timestamp = timestamp,
+                // Always calculate today's panchang
+                val todayPanchang = calculator.calculate(
+                    timestamp = System.currentTimeMillis(),
                     location = locationData,
                     prefs = prefs,
                     localizer = localizer
                 )
 
+                val dateChanged = todayPanchang.date != lastCalculationDate
+                lastCalculationDate = todayPanchang.date
+
+                // Calculate selected date panchang
+                val isTodaySelected = Math.abs(selectedTimestamp - System.currentTimeMillis()) < 60000
+                val selectedPanchang = if (isTodaySelected) todayPanchang else {
+                    calculator.calculate(
+                        timestamp = selectedTimestamp,
+                        location = locationData,
+                        prefs = prefs,
+                        localizer = localizer
+                    )
+                }
+
                 _uiState.update { state ->
                     state.copy(
                         isLoading = false,
                         location = locationData,
-                        sthanikPanchang = panchang,
-                        selectedDate = timestamp,
+                        todayPanchang = todayPanchang,
+                        selectedPanchang = selectedPanchang,
+                        selectedDate = selectedTimestamp,
                         error = null
                     )
                 }
 
-                scheduleReminders(panchang, prefs)
+                val isTodayActuallyCalculated = Math.abs(System.currentTimeMillis() - todayPanchang.date) < 86400000 * 2 
+                if (isTodayActuallyCalculated) {
+                    scheduleReminders(todayPanchang, prefs, locationData.timezoneId, force = forceReminders || dateChanged)
+                }
 
             } catch (e: Exception) {
                 Log.e("PanchangViewModel", "Calculation error: ${e.message}")
@@ -196,48 +221,168 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
                     manualLatitude = lat,
                     manualLongitude = lon,
                     manualCityName = cityName
-                ), uiState.value.selectedDate)
+                ), uiState.value.selectedDate, forceReminders = true)
             } else {
                 fetchLocationAndCalculate()
             }
         }
     }
 
-    fun toggleMuhurtaReminder(muhurtaNumber: Int) {
+    fun updateReminder(config: ReminderConfig) {
         viewModelScope.launch {
-            val currentReminders = uiState.value.preferences.muhurtaReminders.toMutableSet()
-            if (currentReminders.contains(muhurtaNumber)) {
-                currentReminders.remove(muhurtaNumber)
-            } else {
-                currentReminders.add(muhurtaNumber)
-            }
-            preferencesManager.updateMuhurtaReminders(currentReminders)
+            preferencesManager.updateReminder(config)
         }
     }
 
-    private fun scheduleReminders(panchang: SthanikPanchang, prefs: AppPreferences) {
-        workManager.cancelAllWorkByTag("muhurta_reminder")
-        if (!prefs.notificationEnabled) return
+    fun saveCustomCombination(combination: CustomCombination) {
+        viewModelScope.launch {
+            preferencesManager.saveCustomCombination(combination)
+        }
+    }
+
+    fun deleteCustomCombination(id: String) {
+        viewModelScope.launch {
+            preferencesManager.deleteCustomCombination(id)
+        }
+    }
+
+    private fun scheduleReminders(panchang: SthanikPanchang, prefs: AppPreferences, timezoneId: String, force: Boolean = false) {
+        if (!prefs.notificationEnabled) {
+            workManager.cancelAllWorkByTag("reminder")
+            return
+        }
+        
         val currentTime = System.currentTimeMillis()
+        val policy = if (force) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
+        val scheduledIds = mutableSetOf<String>()
+
+        // 1. Muhurtas
         panchang.muhurtas.forEach { muhurta ->
-            if (prefs.muhurtaReminders.contains(muhurta.number)) {
-                val delay = muhurta.startTimeUtc - currentTime
-                if (delay > 0) {
-                    val workRequest = OneTimeWorkRequestBuilder<MuhurtaReminderWorker>()
-                        .setInitialDelay(delay, TimeUnit.MILLISECONDS)
-                        .addTag("muhurta_reminder")
-                        .setInputData(workDataOf(
-                            "muhurta_name" to muhurta.name,
-                            "muhurta_number" to muhurta.number
-                        ))
-                        .build()
-                    workManager.enqueueUniqueWork(
-                        "muhurta_${muhurta.number}",
-                        ExistingWorkPolicy.REPLACE,
-                        workRequest
-                    )
+            val id = "muhurta_${muhurta.number}"
+            val config = prefs.reminders[id]
+            if (config?.isEnabled == true) {
+                scheduleWork(id, muhurta.name, muhurta.startTimeUtc, config.leadTimeMinutes, config.alertStyle, currentTime, policy)
+                scheduledIds.add(id)
+            }
+        }
+
+        // 2. Kala (Rahu, Yama, Gulika)
+        val kalaList = listOf(
+            Triple("kala_rahu", "Rahu Kaalam", panchang.rahuKaalam),
+            Triple("kala_yama", "Yamaganda", panchang.yamaganda),
+            Triple("kala_gulika", "Gulika Kaalam", panchang.gulikaKaalam)
+        )
+        kalaList.forEach { (id, name, window) ->
+            val config = prefs.reminders[id]
+            if (config?.isEnabled == true && window != null) {
+                val eventTime = unixTimestampOfLocalTime(window.startTimeLocal, panchang.date, timezoneId)
+                scheduleWork(id, name, eventTime, config.leadTimeMinutes, config.alertStyle, currentTime, policy)
+                scheduledIds.add(id)
+            }
+        }
+
+        // 3. Transitions
+        val transitions = listOf(
+            Triple("change_tithi", "Tithi Transition", panchang.tithi.endTimeUtc),
+            Triple("change_nakshatra", "Nakshatra Transition", panchang.nakshatra.endTimeUtc)
+        )
+        transitions.forEach { (id, name, eventTime) ->
+            val config = prefs.reminders[id]
+            if (config?.isEnabled == true) {
+                scheduleWork(id, name, eventTime, config.leadTimeMinutes, config.alertStyle, currentTime, policy)
+                scheduledIds.add(id)
+            }
+        }
+
+        // 4. Vrats
+        val vrats = listOf(
+            Triple("vrat_ekadashi", "Ekadashi", if (panchang.sunriseTithiNumber % 15 == 11) panchang.sunrise else 0L),
+            Triple("vrat_sankashti", "Sankashti Chaturthi", if (panchang.sunriseTithiNumber == 19) panchang.sunrise else 0L),
+            Triple("vrat_purnima", "Purnima", if (panchang.sunriseTithiNumber == 15) panchang.sunrise else 0L),
+            Triple("vrat_amavasya", "Amavasya", if (panchang.sunriseTithiNumber == 30) panchang.sunrise else 0L)
+        )
+        vrats.forEach { (id, name, eventTime) ->
+            val config = prefs.reminders[id]
+            if (config?.isEnabled == true && eventTime > 0) {
+                scheduleWork(id, name, eventTime, config.leadTimeMinutes, config.alertStyle, currentTime, policy)
+                scheduledIds.add(id)
+            }
+        }
+
+        // 5. Custom Combinations
+        prefs.customCombinations.forEach { combo ->
+            val config = prefs.reminders[combo.id]
+            if (config?.isEnabled == true) {
+                if (matchesCustomCombination(combo, panchang)) {
+                    scheduleWork(combo.id, combo.name, panchang.sunrise, config.leadTimeMinutes, config.alertStyle, currentTime, policy)
+                    scheduledIds.add(combo.id)
                 }
             }
+        }
+
+        // Cleanup disabled reminders
+        prefs.reminders.keys.forEach { id ->
+            if (id !in scheduledIds) {
+                workManager.cancelUniqueWork(id)
+            }
+        }
+    }
+
+    private fun matchesCustomCombination(combo: CustomCombination, panchang: SthanikPanchang): Boolean {
+        if (combo.tithi != null && panchang.sunriseTithiNumber != combo.tithi) return false
+        if (combo.nakshatra != null && panchang.nakshatra.number != combo.nakshatra) return false
+        if (combo.vara != null && panchang.vara.number != combo.vara) return false
+        if (combo.month != null && panchang.lunarMonthNumber != combo.month) return false
+        if (combo.paksha != null) {
+            val isShukla = panchang.sunriseTithiNumber <= 15
+            if (combo.paksha == 1 && !isShukla) return false
+            if (combo.paksha == 2 && isShukla) return false
+        }
+        return true
+    }
+
+    private fun scheduleWork(
+        id: String, 
+        name: String, 
+        eventTime: Long, 
+        leadTime: Int, 
+        style: AlertStyle, 
+        currentTime: Long,
+        policy: ExistingWorkPolicy
+    ) {
+        val triggerTime = eventTime - (leadTime * 60 * 1000)
+        val delay = triggerTime - currentTime
+        
+        // If trigger time is in the past, but event is still in the future, trigger now if forced
+        val shouldTriggerNow = delay < 0 && eventTime > currentTime && policy == ExistingWorkPolicy.REPLACE
+        
+        if (delay > 0 || shouldTriggerNow) {
+            val actualDelay = if (shouldTriggerNow) 0L else delay.coerceAtLeast(0L)
+            val workRequest = OneTimeWorkRequestBuilder<MuhurtaReminderWorker>()
+                .setInitialDelay(actualDelay, TimeUnit.MILLISECONDS)
+                .addTag("reminder")
+                .setInputData(workDataOf(
+                    "muhurta_name" to name,
+                    "alert_style" to style.name
+                ))
+                .build()
+            workManager.enqueueUniqueWork(
+                id,
+                policy,
+                workRequest
+            )
+        }
+    }
+
+    private fun unixTimestampOfLocalTime(timeStr: String, baseDate: Long, timezoneId: String): Long {
+        try {
+            val zone = ZoneId.of(timezoneId)
+            val base = Instant.ofEpochMilli(baseDate).atZone(zone).toLocalDate()
+            val formatter = DateTimeFormatter.ofPattern("HH:mm")
+            val time = LocalTime.parse(timeStr, formatter)
+            return base.atTime(time).atZone(zone).toInstant().toEpochMilli()
+        } catch (e: Exception) {
+            return 0L
         }
     }
 

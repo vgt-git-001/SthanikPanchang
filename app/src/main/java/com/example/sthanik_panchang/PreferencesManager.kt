@@ -8,6 +8,8 @@ import com.example.sthanik_panchang.model.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.io.IOException
 import java.util.Locale
 
@@ -21,7 +23,8 @@ class PreferencesManager(private val context: Context) {
         val LANGUAGE_SCRIPT = stringPreferencesKey("language_script")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
         val SHOW_JULIAN_DATE = booleanPreferencesKey("show_julian_date")
-        val MUHURTA_REMINDERS = stringSetPreferencesKey("muhurta_reminders")
+        val REMINDERS_JSON = stringPreferencesKey("reminders_json")
+        val CUSTOM_COMBINATIONS_JSON = stringPreferencesKey("custom_combinations_json")
         val MANUAL_LOCATION_ENABLED = booleanPreferencesKey("manual_location_enabled")
         val MANUAL_LATITUDE = doublePreferencesKey("manual_latitude")
         val MANUAL_LONGITUDE = doublePreferencesKey("manual_longitude")
@@ -64,7 +67,28 @@ class PreferencesManager(private val context: Context) {
 
             val notificationsEnabled = preferences[PreferencesKeys.NOTIFICATIONS_ENABLED] ?: true
             val showJulianDate = preferences[PreferencesKeys.SHOW_JULIAN_DATE] ?: false
-            val muhurtaReminders = preferences[PreferencesKeys.MUHURTA_REMINDERS]?.map { it.toInt() }?.toSet() ?: emptySet()
+            
+            val remindersJson = preferences[PreferencesKeys.REMINDERS_JSON]
+            val reminders = try {
+                if (remindersJson != null) {
+                    Json.decodeFromString<Map<String, ReminderConfig>>(remindersJson)
+                } else {
+                    emptyMap()
+                }
+            } catch (e: Exception) {
+                emptyMap()
+            }
+
+            val customJson = preferences[PreferencesKeys.CUSTOM_COMBINATIONS_JSON]
+            val customCombinations = try {
+                if (customJson != null) {
+                    Json.decodeFromString<List<CustomCombination>>(customJson)
+                } else {
+                    emptyList()
+                }
+            } catch (e: Exception) {
+                emptyList()
+            }
 
             val manualLocationEnabled = preferences[PreferencesKeys.MANUAL_LOCATION_ENABLED] ?: false
             val manualLatitude = preferences[PreferencesKeys.MANUAL_LATITUDE] ?: 0.0
@@ -77,7 +101,8 @@ class PreferencesManager(private val context: Context) {
                 languageScript = languageScript,
                 notificationEnabled = notificationsEnabled,
                 showJulianDate = showJulianDate,
-                muhurtaReminders = muhurtaReminders,
+                reminders = reminders,
+                customCombinations = customCombinations,
                 manualLocationEnabled = manualLocationEnabled,
                 manualLatitude = manualLatitude,
                 manualLongitude = manualLongitude,
@@ -115,9 +140,70 @@ class PreferencesManager(private val context: Context) {
         }
     }
 
-    suspend fun updateMuhurtaReminders(reminders: Set<Int>) {
+    suspend fun updateReminder(config: ReminderConfig) {
         context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.MUHURTA_REMINDERS] = reminders.map { it.toString() }.toSet()
+            val currentJson = preferences[PreferencesKeys.REMINDERS_JSON]
+            val currentMap = try {
+                if (currentJson != null) {
+                    Json.decodeFromString<Map<String, ReminderConfig>>(currentJson).toMutableMap()
+                } else {
+                    mutableMapOf()
+                }
+            } catch (e: Exception) {
+                mutableMapOf()
+            }
+            
+            currentMap[config.id] = config
+            preferences[PreferencesKeys.REMINDERS_JSON] = Json.encodeToString(currentMap)
+        }
+    }
+
+    suspend fun saveCustomCombination(combination: CustomCombination) {
+        context.dataStore.edit { preferences ->
+            val currentJson = preferences[PreferencesKeys.CUSTOM_COMBINATIONS_JSON]
+            val currentList = try {
+                if (currentJson != null) {
+                    Json.decodeFromString<List<CustomCombination>>(currentJson).toMutableList()
+                } else {
+                    mutableListOf()
+                }
+            } catch (e: Exception) {
+                mutableListOf()
+            }
+            
+            val index = currentList.indexOfFirst { it.id == combination.id }
+            if (index != -1) {
+                currentList[index] = combination
+            } else {
+                currentList.add(combination)
+            }
+            preferences[PreferencesKeys.CUSTOM_COMBINATIONS_JSON] = Json.encodeToString(currentList)
+        }
+    }
+
+    suspend fun deleteCustomCombination(id: String) {
+        context.dataStore.edit { preferences ->
+            val currentJson = preferences[PreferencesKeys.CUSTOM_COMBINATIONS_JSON]
+            val currentList = try {
+                if (currentJson != null) {
+                    Json.decodeFromString<List<CustomCombination>>(currentJson).toMutableList()
+                } else {
+                    mutableListOf()
+                }
+            } catch (e: Exception) {
+                mutableListOf()
+            }
+            
+            currentList.removeAll { it.id == id }
+            preferences[PreferencesKeys.CUSTOM_COMBINATIONS_JSON] = Json.encodeToString(currentList)
+            
+            // Also clean up reminder config
+            val remJson = preferences[PreferencesKeys.REMINDERS_JSON]
+            if (remJson != null) {
+                val remMap = Json.decodeFromString<Map<String, ReminderConfig>>(remJson).toMutableMap()
+                remMap.remove(id)
+                preferences[PreferencesKeys.REMINDERS_JSON] = Json.encodeToString(remMap)
+            }
         }
     }
 

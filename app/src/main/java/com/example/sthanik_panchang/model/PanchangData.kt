@@ -112,10 +112,40 @@ data class UiLabels(
     val sankranti: String = "Sankranti",
     val reminders: String = "Reminders",
     val muhurtaReminders: String = "Muhurta Reminders",
+    val tithiReminders: String = "Tithi Reminders",
     val shaka: String = "Shaka",
     val samvatsara: String = "Samvatsara",
-    val julianDate: String = "Julian Date"
+    val gregorianDate: String = "Gregorian Date"
 ) : Parcelable
+
+@Serializable
+@Parcelize
+data class ReminderConfig(
+    val id: String,
+    val isEnabled: Boolean = false,
+    val alertStyle: AlertStyle = AlertStyle.NOTIFICATION,
+    val leadTimeMinutes: Int = 0
+) : Parcelable
+
+@Serializable
+@Parcelize
+data class CustomCombination(
+    val id: String,
+    val name: String,
+    val tithi: Int? = null,
+    val nakshatra: Int? = null,
+    val vara: Int? = null,
+    val yoga: Int? = null,
+    val karana: Int? = null,
+    val month: Int? = null,
+    val paksha: Int? = null // 1 for Shukla, 2 for Krishna
+) : Parcelable
+
+@Serializable
+enum class AlertStyle {
+    NOTIFICATION,
+    ALARM
+}
 
 @Serializable
 @Parcelize
@@ -125,12 +155,13 @@ data class AppPreferences(
     val languageScript: LanguageScript = LanguageScript.SANSKRIT_IAST,
     val notificationEnabled: Boolean = true,
     val showJulianDate: Boolean = false,
-    val muhurtaReminders: Set<Int> = emptySet(),
+    val reminders: Map<String, ReminderConfig> = emptyMap(),
+    val customCombinations: List<CustomCombination> = emptyList(),
     val manualLocationEnabled: Boolean = false,
     val manualLatitude: Double = 0.0,
     val manualLongitude: Double = 0.0,
     val manualCityName: String? = null,
-    val isPremium: Boolean = false // Added to handle user selecable location restriction
+    val isPremium: Boolean = false 
 ) : Parcelable
 
 @Serializable
@@ -162,4 +193,11 @@ enum class SettingsDialogType {
     LANGUAGE,
     CALCULATION,
     NOTIFICATIONS
+}
+
+enum class NotificationCategory {
+    DAILY_MUHURTAS,
+    PANCHANG_CHANGES,
+    VRATS_FESTIVALS,
+    CUSTOM
 }
