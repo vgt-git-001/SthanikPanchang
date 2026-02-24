@@ -20,6 +20,7 @@ class PreferencesManager(private val context: Context) {
     private object PreferencesKeys {
         val AYANAMSA_TYPE = stringPreferencesKey("ayanamsa_type")
         val LUNAR_MONTH_SYSTEM = stringPreferencesKey("lunar_month_system")
+        val YEAR_SYSTEM = stringPreferencesKey("year_system")
         val LANGUAGE_SCRIPT = stringPreferencesKey("language_script")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
         val SHOW_JULIAN_DATE = booleanPreferencesKey("show_julian_date")
@@ -29,6 +30,7 @@ class PreferencesManager(private val context: Context) {
         val MANUAL_LATITUDE = doublePreferencesKey("manual_latitude")
         val MANUAL_LONGITUDE = doublePreferencesKey("manual_longitude")
         val MANUAL_CITY_NAME = stringPreferencesKey("manual_city_name")
+        val HOME_CARD_ORDER = stringPreferencesKey("home_card_order")
     }
 
     private fun getDefaultLanguageScript(): LanguageScript {
@@ -56,6 +58,9 @@ class PreferencesManager(private val context: Context) {
             )
             val lunarMonthSystem = LunarMonthSystem.valueOf(
                 preferences[PreferencesKeys.LUNAR_MONTH_SYSTEM] ?: LunarMonthSystem.AMANTA.name
+            )
+            val yearSystem = YearSystem.valueOf(
+                preferences[PreferencesKeys.YEAR_SYSTEM] ?: YearSystem.SHAKA.name
             )
             
             val savedScript = preferences[PreferencesKeys.LANGUAGE_SCRIPT]
@@ -95,9 +100,39 @@ class PreferencesManager(private val context: Context) {
             val manualLongitude = preferences[PreferencesKeys.MANUAL_LONGITUDE] ?: 0.0
             val manualCityName = preferences[PreferencesKeys.MANUAL_CITY_NAME]
 
+            val orderJson = preferences[PreferencesKeys.HOME_CARD_ORDER]
+            val homeCardOrder = try {
+                if (orderJson != null) {
+                    Json.decodeFromString<List<PanchangCardId>>(orderJson)
+                } else {
+                    listOf(
+                        PanchangCardId.VARA_SUMMARY,
+                        PanchangCardId.TITHI,
+                        PanchangCardId.NAKSHATRA,
+                        PanchangCardId.YOGA,
+                        PanchangCardId.KARANA,
+                        PanchangCardId.MUHURTA,
+                        PanchangCardId.SANDHYA_TIMES,
+                        PanchangCardId.WESTERN_CALENDAR
+                    )
+                }
+            } catch (e: Exception) {
+                listOf(
+                    PanchangCardId.VARA_SUMMARY,
+                    PanchangCardId.TITHI,
+                    PanchangCardId.NAKSHATRA,
+                    PanchangCardId.YOGA,
+                    PanchangCardId.KARANA,
+                    PanchangCardId.MUHURTA,
+                    PanchangCardId.SANDHYA_TIMES,
+                    PanchangCardId.WESTERN_CALENDAR
+                )
+            }
+
             AppPreferences(
                 ayanamsaType = ayanamsaType,
                 lunarMonthSystem = lunarMonthSystem,
+                yearSystem = yearSystem,
                 languageScript = languageScript,
                 notificationEnabled = notificationsEnabled,
                 showJulianDate = showJulianDate,
@@ -106,7 +141,8 @@ class PreferencesManager(private val context: Context) {
                 manualLocationEnabled = manualLocationEnabled,
                 manualLatitude = manualLatitude,
                 manualLongitude = manualLongitude,
-                manualCityName = manualCityName
+                manualCityName = manualCityName,
+                homeCardOrder = homeCardOrder
             )
         }
 
@@ -119,6 +155,12 @@ class PreferencesManager(private val context: Context) {
     suspend fun updateLunarMonthSystem(system: LunarMonthSystem) {
         context.dataStore.edit { preferences ->
             preferences[PreferencesKeys.LUNAR_MONTH_SYSTEM] = system.name
+        }
+    }
+
+    suspend fun updateYearSystem(system: YearSystem) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.YEAR_SYSTEM] = system.name
         }
     }
 
@@ -217,6 +259,12 @@ class PreferencesManager(private val context: Context) {
             } else {
                 preferences.remove(PreferencesKeys.MANUAL_CITY_NAME)
             }
+        }
+    }
+
+    suspend fun updateHomeCardOrder(order: List<PanchangCardId>) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.HOME_CARD_ORDER] = Json.encodeToString(order)
         }
     }
 }

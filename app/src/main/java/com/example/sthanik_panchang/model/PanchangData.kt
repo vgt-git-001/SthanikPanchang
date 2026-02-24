@@ -46,9 +46,36 @@ data class TimeWindow(
 
 @Serializable
 @Parcelize
+data class PlanetPosition(
+    val planetId: Int,
+    val planetName: String,
+    val rashiName: String,
+    val degrees: Int,
+    val minutes: Int,
+    val seconds: Int,
+    val longitude: Double,
+    val latitude: Double,
+    val distance: Double,
+    val longitudeSpeed: Double,
+    val formattedLongitude: String // DD° MM' SS"
+) : Parcelable
+
+@Serializable
+@Parcelize
+data class VedicTime(
+    val ghati: Int,
+    val pala: Int,
+    val vipala: Int,
+    val formatted: String // Ghati : Pala : Vipala
+) : Parcelable
+
+@Serializable
+@Parcelize
 data class SthanikPanchang(
     val date: Long, // Unix timestamp at 00:00 local time
     val julianDate: Double = 0.0,
+    val gmst: Double = 0.0,
+    val deltaT: Double = 0.0,
     val sunrise: Long, // Unix timestamp UTC
     val sunset: Long, // Unix timestamp UTC
     val moonrise: Long?,
@@ -65,7 +92,10 @@ data class SthanikPanchang(
     val ritu: String,
     val ayana: String,
     val shakaSamvat: Int = 0,
-    val samvatsara: String = "",
+    val vikramSamvat: Int = 0,
+    val samvatsara: String = "", // Displays Samvatsara based on chosen Era
+    val shakaSamvatsaraName: String = "",
+    val vikramSamvatsaraName: String = "",
     val sunriseTithiName: String = "",
     val sunriseTithiNumber: Int = 0,
     val sunrisePaksha: String = "",
@@ -76,7 +106,13 @@ data class SthanikPanchang(
     val rahuKaalam: TimeWindow? = null,
     val yamaganda: TimeWindow? = null,
     val gulikaKaalam: TimeWindow? = null,
+    val pratahSandhya: TimeWindow? = null,
+    val sayamSandhya: TimeWindow? = null,
+    val vedicTime: VedicTime? = null,
     val sankranti: TimeWindow? = null,
+    val varaTransits: List<PlanetTransit> = emptyList(),
+    val julianTransits: List<PlanetTransit> = emptyList(),
+    val planetPositions: List<PlanetPosition> = emptyList(),
     val labels: UiLabels = UiLabels(), // Added for translations
     val isCalculated: Boolean = false
 ) : Parcelable
@@ -104,6 +140,12 @@ data class UiLabels(
     val rahuKaalam: String = "Rahu Kaalam",
     val yamaganda: String = "Yamaganda",
     val gulikaKaalam: String = "Gulika Kaalam",
+    val pratahSandhya: String = "Prātaḥ Sandhyā",
+    val sayamSandhya: String = "Sāyaṃ Sandhyā",
+    val vedicClock: String = "Vedic Clock",
+    val ghati: String = "Ghati",
+    val pala: String = "Pala",
+    val vipala: String = "Vipala",
     val kalaCalculation: String = "Kala Calculation",
     val lunarInfo: String = "Lunar Info",
     val currentMuhurta: String = "Current Muhurta",
@@ -114,8 +156,11 @@ data class UiLabels(
     val muhurtaReminders: String = "Muhurta Reminders",
     val tithiReminders: String = "Tithi Reminders",
     val shaka: String = "Shaka",
+    val vikram: String = "Vikram",
     val samvatsara: String = "Samvatsara",
-    val gregorianDate: String = "Gregorian Date"
+    val gregorianDate: String = "Gregorian Date",
+    val rashiPravesha: String = "Rashi Pravesha",
+    val astronomicalData: String = "Astronomical Data"
 ) : Parcelable
 
 @Serializable
@@ -148,10 +193,24 @@ enum class AlertStyle {
 }
 
 @Serializable
+enum class PanchangCardId {
+    VARA_SUMMARY,
+    VEDIC_CLOCK,
+    TITHI,
+    NAKSHATRA,
+    YOGA,
+    KARANA,
+    MUHURTA,
+    SANDHYA_TIMES,
+    WESTERN_CALENDAR
+}
+
+@Serializable
 @Parcelize
 data class AppPreferences(
     val ayanamsaType: AyanamsaType = AyanamsaType.LAHIRI_CHITRA,
     val lunarMonthSystem: LunarMonthSystem = LunarMonthSystem.AMANTA,
+    val yearSystem: YearSystem = YearSystem.SHAKA,
     val languageScript: LanguageScript = LanguageScript.SANSKRIT_IAST,
     val notificationEnabled: Boolean = true,
     val showJulianDate: Boolean = false,
@@ -161,7 +220,18 @@ data class AppPreferences(
     val manualLatitude: Double = 0.0,
     val manualLongitude: Double = 0.0,
     val manualCityName: String? = null,
-    val isPremium: Boolean = false 
+    val isPremium: Boolean = false,
+    val homeCardOrder: List<PanchangCardId> = listOf(
+        PanchangCardId.VARA_SUMMARY,
+        PanchangCardId.VEDIC_CLOCK,
+        PanchangCardId.TITHI,
+        PanchangCardId.NAKSHATRA,
+        PanchangCardId.YOGA,
+        PanchangCardId.KARANA,
+        PanchangCardId.MUHURTA,
+        PanchangCardId.SANDHYA_TIMES,
+        PanchangCardId.WESTERN_CALENDAR
+    )
 ) : Parcelable
 
 @Serializable
@@ -179,6 +249,12 @@ enum class LunarMonthSystem {
 }
 
 @Serializable
+enum class YearSystem {
+    SHAKA,
+    VIKRAM
+}
+
+@Serializable
 enum class LanguageScript {
     SANSKRIT_IAST,
     SANSKRIT_DEVANAGARI,
@@ -192,7 +268,9 @@ enum class SettingsDialogType {
     LOCATION,
     LANGUAGE,
     CALCULATION,
-    NOTIFICATIONS
+    NOTIFICATIONS,
+    JULIAN_DETAIL,
+    CUSTOMIZE_HOME
 }
 
 enum class NotificationCategory {

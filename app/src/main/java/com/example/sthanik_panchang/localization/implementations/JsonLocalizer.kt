@@ -3,6 +3,7 @@ package com.example.sthanik_panchang.localization.implementations
 import com.example.sthanik_panchang.model.LanguageData
 import com.example.sthanik_panchang.model.UiLabels
 import com.example.sthanik_panchang.localization.PanchangLocalizer
+import swisseph.SweConst
 
 class JsonLocalizer(private val data: LanguageData) : PanchangLocalizer {
     override val labels: UiLabels = data.labels
@@ -46,6 +47,22 @@ class JsonLocalizer(private val data: LanguageData) : PanchangLocalizer {
     override fun getSamvatsaraName(index: Int): String = data.samvatsaras.getOrElse(index % 60) { "Samvatsara $index" }
     
     override fun getMuhurtaName(number: Int): String = data.muhurtas.getOrElse(number - 1) { "Muhurta $number" }
+
+    override fun getPlanetName(planetId: Int): String {
+        val key = when (planetId) {
+            SweConst.SE_SUN -> "sun"
+            SweConst.SE_MOON -> "moon"
+            SweConst.SE_MARS -> "mars"
+            SweConst.SE_MERCURY -> "mercury"
+            SweConst.SE_JUPITER -> "jupiter"
+            SweConst.SE_VENUS -> "venus"
+            SweConst.SE_SATURN -> "saturn"
+            SweConst.SE_MEAN_NODE -> "rahu"
+            100 -> "ketu" // Custom ID for Ketu as there's no SE_KETU
+            else -> return "Planet $planetId"
+        }
+        return data.planets[key] ?: "Planet $planetId"
+    }
 
     override fun formatNumber(number: Any): String {
         val input = number.toString()

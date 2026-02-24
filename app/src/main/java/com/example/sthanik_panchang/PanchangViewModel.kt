@@ -23,10 +23,12 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
+import kotlin.math.floor
 
 class PanchangViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(PanchangUiState())
@@ -50,6 +52,8 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
     private val preferencesManager = PreferencesManager(application)
     private val workManager = WorkManager.getInstance(application)
     private var refreshJob: Job? = null
+    private var lastFullCalculationTime: Long = 0
+    private var lastReminderScheduleTime: Long = 0
     private var lastCalculationDate: Long = 0
 
     init {
@@ -105,17 +109,78 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
             while (isActive) {
-                delay(60000) // 1 minute
-                calculatePanchang(locationData, uiState.value.preferences, uiState.value.selectedDate)
+                val now = System.currentTimeMillis()
+                // Full calculation every 60 seconds
+                if (now - lastFullCalculationTime >= 60000) {
+                    calculatePanchang(locationData, uiState.value.preferences, uiState.value.selectedDate)
+                } else {
+                    // Update only clock and muhurta progress every second
+                    updateRealTimeElements()
+                }
+                delay(1000)
             }
         }
     }
 
+    private fun updateRealTimeElements() {
+        val now = System.currentTimeMillis()
+        _uiState.update { state ->
+            val updatedToday = state.todayPanchang?.let { p ->
+                p.copy(
+                    vedicTime = calculateVedicTime(now, p.sunrise),
+                    muhurtas = p.muhurtas.map { m ->
+                        m.copy(isCurrent = now in m.startTimeUtc until m.endTimeUtc)
+                    }
+                )
+            }
+            
+            // If selected date is today, update it too
+            val updatedSelected = if (state.selectedPanchang != null && isSameDay(state.selectedDate, now, state.location?.timezoneId ?: "Asia/Kolkata")) {
+                state.selectedPanchang.copy(
+                    vedicTime = calculateVedicTime(now, state.selectedPanchang.sunrise),
+                    muhurtas = state.selectedPanchang.muhurtas.map { m ->
+                        m.copy(isCurrent = now in m.startTimeUtc until m.endTimeUtc)
+                    }
+                )
+            } else state.selectedPanchang
+
+            state.copy(
+                todayPanchang = updatedToday,
+                selectedPanchang = updatedSelected
+            )
+        }
+    }
+
+    private fun calculateVedicTime(timestamp: Long, sunriseUtcMs: Long): VedicTime {
+        var elapsedSeconds = (timestamp - sunriseUtcMs) / 1000.0
+        if (elapsedSeconds < 0) elapsedSeconds += 86400.0
+        
+        val totalGhati = elapsedSeconds / 1440.0
+        val ghati = floor(totalGhati).toInt()
+        val remGhatiFrac = totalGhati - ghati
+        val totalPala = remGhatiFrac * 60.0
+        val pala = floor(totalPala).toInt()
+        val remPalaFrac = totalPala - pala
+        val vipala = floor(remPalaFrac * 60.0).toInt()
+        
+        return VedicTime(
+            ghati = ghati,
+            pala = pala,
+            vipala = vipala,
+            formatted = "%02d : %02d : %02d".format(ghati, pala, vipala)
+        )
+    }
+
     fun updateSelectedDate(timestamp: Long) {
-        _uiState.update { it.copy(selectedDate = timestamp) }
+        val timezoneId = uiState.value.location?.timezoneId ?: "Asia/Kolkata"
+        val zone = ZoneId.of(timezoneId)
+        val date = Instant.ofEpochMilli(timestamp).atZone(ZoneId.of("UTC")).toLocalDate()
+        val normalizedTimestamp = date.atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+
+        _uiState.update { it.copy(selectedDate = normalizedTimestamp) }
         val location = uiState.value.location
         if (location != null) {
-            calculatePanchang(location, uiState.value.preferences, timestamp)
+            calculatePanchang(location, uiState.value.preferences, normalizedTimestamp)
         } else {
              fetchLocationAndCalculate()
         }
@@ -140,9 +205,9 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
                 val localizer = LocalizerFactory.getLocalizer(prefs.languageScript, getApplication())
                 val calculator = PanchangCalculator(swe)
 
-                // Always calculate today's panchang
+                val now = System.currentTimeMillis()
                 val todayPanchang = calculator.calculate(
-                    timestamp = System.currentTimeMillis(),
+                    timestamp = now,
                     location = locationData,
                     prefs = prefs,
                     localizer = localizer
@@ -150,10 +215,17 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
 
                 val dateChanged = todayPanchang.date != lastCalculationDate
                 lastCalculationDate = todayPanchang.date
+                lastFullCalculationTime = now
 
-                // Calculate selected date panchang
-                val isTodaySelected = Math.abs(selectedTimestamp - System.currentTimeMillis()) < 60000
-                val selectedPanchang = if (isTodaySelected) todayPanchang else {
+                val zoneId = ZoneId.of(locationData.timezoneId)
+                val isTodaySelected = isSameDay(selectedTimestamp, now, locationData.timezoneId)
+
+                val currentSelected = _uiState.value.selectedPanchang
+                val selectedPanchang = if (isTodaySelected) {
+                    todayPanchang 
+                } else if (currentSelected != null && currentSelected.date == selectedPanchangDate(selectedTimestamp, zoneId) && !forceReminders) {
+                    currentSelected
+                } else {
                     calculator.calculate(
                         timestamp = selectedTimestamp,
                         location = locationData,
@@ -173,21 +245,30 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
                     )
                 }
 
-                val isTodayActuallyCalculated = Math.abs(System.currentTimeMillis() - todayPanchang.date) < 86400000 * 2 
-                if (isTodayActuallyCalculated) {
-                    scheduleReminders(todayPanchang, prefs, locationData.timezoneId, force = forceReminders || dateChanged)
+                if (Math.abs(now - todayPanchang.date) < 86400000 * 2) {
+                    val shouldSchedule = forceReminders || dateChanged || (now - lastReminderScheduleTime > 600000)
+                    if (shouldSchedule) {
+                        scheduleReminders(todayPanchang, prefs, locationData.timezoneId, force = forceReminders || dateChanged)
+                        lastReminderScheduleTime = now
+                    }
                 }
 
             } catch (e: Exception) {
                 Log.e("PanchangViewModel", "Calculation error: ${e.message}")
                 _uiState.update { state ->
-                    state.copy(
-                        isLoading = false,
-                        error = e.message ?: "Calculation failed"
-                    )
+                    state.copy(isLoading = false, error = e.message ?: "Calculation failed")
                 }
             }
         }
+    }
+
+    private fun isSameDay(t1: Long, t2: Long, tz: String): Boolean {
+        val zone = ZoneId.of(tz)
+        return Instant.ofEpochMilli(t1).atZone(zone).toLocalDate() == Instant.ofEpochMilli(t2).atZone(zone).toLocalDate()
+    }
+
+    private fun selectedPanchangDate(timestamp: Long, zoneId: ZoneId): Long {
+        return Instant.ofEpochMilli(timestamp).atZone(zoneId).toLocalDate().atStartOfDay(zoneId).toInstant().toEpochMilli()
     }
 
     fun updateAyanamsaType(type: AyanamsaType) {
@@ -196,6 +277,10 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
 
     fun updateLunarMonthSystem(system: LunarMonthSystem) {
         viewModelScope.launch { preferencesManager.updateLunarMonthSystem(system) }
+    }
+
+    fun updateYearSystem(system: YearSystem) {
+        viewModelScope.launch { preferencesManager.updateYearSystem(system) }
     }
 
     fun updateLanguageScript(script: LanguageScript) {
@@ -243,6 +328,12 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
     fun deleteCustomCombination(id: String) {
         viewModelScope.launch {
             preferencesManager.deleteCustomCombination(id)
+        }
+    }
+
+    fun updateHomeCardOrder(order: List<PanchangCardId>) {
+        viewModelScope.launch {
+            preferencesManager.updateHomeCardOrder(order)
         }
     }
 

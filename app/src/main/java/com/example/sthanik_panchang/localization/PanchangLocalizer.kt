@@ -16,6 +16,7 @@ interface PanchangLocalizer {
     fun getSamvatsaraName(index: Int): String
     fun getPakshaName(tithiNumber: Int): String
     fun getMuhurtaName(number: Int): String
+    fun getPlanetName(planetId: Int): String
 
     fun formatNumber(number: Any): String
     fun formatTime(hour: Int, minute: Int): String

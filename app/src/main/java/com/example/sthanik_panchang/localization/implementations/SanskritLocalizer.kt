@@ -1,6 +1,7 @@
 package com.example.sthanik_panchang.localization.implementations
 
 import com.example.sthanik_panchang.model.UiLabels
+import swisseph.SweConst
 
 class SanskritLocalizer(val useDevanagari: Boolean = true) : DefaultLocalizer() {
     override val labels: UiLabels = if (useDevanagari) {
@@ -31,7 +32,8 @@ class SanskritLocalizer(val useDevanagari: Boolean = true) : DefaultLocalizer() 
             shaka = "शक",
             samvatsara = "संवत्सर",
             endsAt = "समाप्ति: %s",
-            adhika = "अधिक"
+            adhika = "अधिक",
+            rashiPravesha = "राशि प्रवेश"
         )
     } else {
         super.labels
@@ -41,7 +43,7 @@ class SanskritLocalizer(val useDevanagari: Boolean = true) : DefaultLocalizer() 
         "प्रतिपदा", "द्वितीया", "तृतीया", "चतुर्थी", "पञ्चमी", "षष्ठी", "सप्तमी", "अष्टमी",
         "नवमी", "दशमी", "एकादशी", "द्वादशी", "त्रयोदशी", "चतुर्दशी", "पूर्णिमा",
         "प्रतिपदा", "द्वितीया", "तृतीया", "चतुर्थी", "पञ्चमी", "षष्ठी", "सप्तमी", "अष्टमी",
-        "नवमी", "दशमी", "एकादशी", "द्वादशी", "त्रयोदशी", "चतुर्दशी", "अमावस्या"
+        "नवमी", "दशमी", "एकादशी", "द्वादशी", "त्रयोर्दशी", "चतुर्दशी", "अमावस्या"
     )
 
     private val nakshatrasDev = listOf(
@@ -81,6 +83,18 @@ class SanskritLocalizer(val useDevanagari: Boolean = true) : DefaultLocalizer() 
         "यम", "अग्नि", "विधातृ", "कण्ड", "अदिति", "जीव", "विष्णु", "युमिगद्युति", "त्वाष्ट्र", "समिद्र"
     )
 
+    private val planetsDev = mapOf(
+        SweConst.SE_SUN to "सूर्य",
+        SweConst.SE_MOON to "चन्द्र",
+        SweConst.SE_MARS to "मंगल",
+        SweConst.SE_MERCURY to "बुध",
+        SweConst.SE_JUPITER to "गुरु",
+        SweConst.SE_VENUS to "शुक्र",
+        SweConst.SE_SATURN to "शनि",
+        SweConst.SE_TRUE_NODE to "राहु",
+        100 to "केतु"
+    )
+
     private val digitsDev = "०१२३४५६७८९"
 
     override fun getTithiName(number: Int): String = if (useDevanagari) tithisDev.getOrElse(number - 1) { super.getTithiName(number) } else super.getTithiName(number)
@@ -113,6 +127,8 @@ class SanskritLocalizer(val useDevanagari: Boolean = true) : DefaultLocalizer() 
     override fun getPakshaName(tithiNumber: Int): String = if (useDevanagari) (if (tithiNumber <= 15) "शुक्ल" else "कृष्ण") else super.getPakshaName(tithiNumber)
     override fun getSamvatsaraName(index: Int): String = if (useDevanagari) samvatsarasDev.getOrElse(index % 60) { super.getSamvatsaraName(index) } else super.getSamvatsaraName(index)
     override fun getMuhurtaName(number: Int): String = if (useDevanagari) muhurtasDev.getOrElse(number - 1) { super.getMuhurtaName(number) } else super.getMuhurtaName(number)
+    
+    override fun getPlanetName(planetId: Int): String = if (useDevanagari) planetsDev[planetId] ?: super.getPlanetName(planetId) else super.getPlanetName(planetId)
 
     override fun formatNumber(number: Any): String {
         if (!useDevanagari) return super.formatNumber(number)

@@ -15,13 +15,22 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,8 +38,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -40,13 +56,18 @@ import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.AutoGraph
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Today
@@ -55,14 +76,15 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -99,22 +121,44 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.sthanik_panchang.localization.LocalizerFactory
 import com.example.sthanik_panchang.localization.PanchangLocalizer
-import com.example.sthanik_panchang.model.*
+import com.example.sthanik_panchang.model.AlertStyle
+import com.example.sthanik_panchang.model.AppPreferences
+import com.example.sthanik_panchang.model.AyanamsaType
+import com.example.sthanik_panchang.model.CustomCombination
+import com.example.sthanik_panchang.model.LanguageScript
+import com.example.sthanik_panchang.model.LunarMonthSystem
+import com.example.sthanik_panchang.model.PanchangCardId
+import com.example.sthanik_panchang.model.PanchangElement
+import com.example.sthanik_panchang.model.PlanetPosition
+import com.example.sthanik_panchang.model.PlanetTransit
+import com.example.sthanik_panchang.model.ReminderConfig
+import com.example.sthanik_panchang.model.SettingsDialogType
+import com.example.sthanik_panchang.model.SthanikPanchang
+import com.example.sthanik_panchang.model.VedicTime
+import com.example.sthanik_panchang.model.YearSystem
 import com.example.sthanik_panchang.theme.SthanikPanchangTheme
 import kotlinx.coroutines.launch
+import swisseph.SweConst
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -186,6 +230,18 @@ fun PanchangScreen(
         LocalizerFactory.getLocalizer(uiState.preferences.languageScript, context)
     }
 
+    LaunchedEffect(uiState.location, uiState.preferences.manualLocationEnabled, uiState.preferences.manualCityName) {
+        if (uiState.preferences.manualLocationEnabled) {
+            cityName = uiState.preferences.manualCityName ?: "Manual Location"
+        } else {
+            uiState.location?.let { loc ->
+                getCityName(context, loc.latitude, loc.longitude) { name ->
+                    cityName = name
+                }
+            }
+        }
+    }
+
     LaunchedEffect(Unit) {
         if (!uiState.preferences.manualLocationEnabled) {
             if (hasLocationPermission(context)) {
@@ -201,7 +257,6 @@ fun PanchangScreen(
             viewModel.fetchLocationAndCalculate()
         }
 
-        // Check for battery optimization
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
             if (!powerManager.isIgnoringBatteryOptimizations(context.packageName)) {
@@ -209,7 +264,6 @@ fun PanchangScreen(
             }
         }
 
-        // Check for exact alarm permission on Android 13+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
             if (!alarmManager.canScheduleExactAlarms()) {
@@ -218,80 +272,20 @@ fun PanchangScreen(
         }
     }
 
-    if (showBatteryOptimizationDialog) {
-        AlertDialog(
-            onDismissRequest = { showBatteryOptimizationDialog = false },
-            title = { Text("Disable Battery Optimization") },
-            text = { Text("To ensure alarms and notifications work accurately while the app is closed, please disable battery optimization for Sthanik Panchang.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                        data = Uri.parse("package:${context.packageName}")
-                    }
-                    context.startActivity(intent)
-                    showBatteryOptimizationDialog = false
-                }) { Text("Allow") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showBatteryOptimizationDialog = false }) { Text("Later") }
-            }
-        )
-    }
-
-    if (showExactAlarmDialog) {
-        AlertDialog(
-            onDismissRequest = { showExactAlarmDialog = false },
-            title = { Text("Exact Alarms Permission") },
-            text = { Text("This app needs permission to set exact alarms for accurate Panchang event notifications.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
-                            data = Uri.parse("package:${context.packageName}")
-                        }
-                        context.startActivity(intent)
-                    }
-                    showExactAlarmDialog = false
-                }) { Text("Grant") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showExactAlarmDialog = false }) { Text("Later") }
-            }
-        )
-    }
-
-    LaunchedEffect(uiState.location, uiState.preferences.manualLocationEnabled) {
-        if (uiState.preferences.manualLocationEnabled) {
-            cityName = uiState.preferences.manualCityName ?: "Custom Location"
-        } else {
-            uiState.location?.let {
-                getCityName(context, it.latitude, it.longitude) { name ->
-                    cityName = name
-                }
-            }
-        }
-    }
-
     if (showDatePicker) {
-        val datePickerState = rememberDatePickerState(
-            initialSelectedDateMillis = uiState.selectedDate
-        )
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = uiState.selectedDate)
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
                 TextButton(onClick = {
-                    datePickerState.selectedDateMillis?.let {
-                        viewModel.updateSelectedDate(it)
-                    }
+                    datePickerState.selectedDateMillis?.let { viewModel.updateSelectedDate(it) }
                     showDatePicker = false
                 }) { Text("OK") }
             },
             dismissButton = {
                 TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
             }
-        ) {
-            DatePicker(state = datePickerState)
-        }
+        ) { DatePicker(state = datePickerState) }
     }
 
     ModalNavigationDrawer(
@@ -308,41 +302,36 @@ fun PanchangScreen(
                 NavigationDrawerItem(
                     label = { Text("Location") },
                     selected = false,
-                    onClick = {
-                        scope.launch { drawerState.close() }
-                        activeDialog = SettingsDialogType.LOCATION
-                    },
-                    icon = { Icon(Icons.Default.LocationOn, contentDescription = null) },
+                    onClick = { scope.launch { drawerState.close() }; activeDialog = SettingsDialogType.LOCATION },
+                    icon = { Icon(Icons.Default.LocationOn, null) },
                     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
                 )
                 NavigationDrawerItem(
                     label = { Text("Language") },
                     selected = false,
-                    onClick = {
-                        scope.launch { drawerState.close() }
-                        activeDialog = SettingsDialogType.LANGUAGE
-                    },
-                    icon = { Icon(Icons.Default.Language, contentDescription = null) },
+                    onClick = { scope.launch { drawerState.close() }; activeDialog = SettingsDialogType.LANGUAGE },
+                    icon = { Icon(Icons.Default.Language, null) },
                     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
                 )
                 NavigationDrawerItem(
                     label = { Text("System") },
                     selected = false,
-                    onClick = {
-                        scope.launch { drawerState.close() }
-                        activeDialog = SettingsDialogType.CALCULATION
-                    },
-                    icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                    onClick = { scope.launch { drawerState.close() }; activeDialog = SettingsDialogType.CALCULATION },
+                    icon = { Icon(Icons.Default.Settings, null) },
                     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
                 )
                 NavigationDrawerItem(
                     label = { Text("Reminders & Alarms") },
                     selected = false,
-                    onClick = {
-                        scope.launch { drawerState.close() }
-                        activeDialog = SettingsDialogType.NOTIFICATIONS
-                    },
-                    icon = { Icon(Icons.Default.Notifications, contentDescription = null) },
+                    onClick = { scope.launch { drawerState.close() }; activeDialog = SettingsDialogType.NOTIFICATIONS },
+                    icon = { Icon(Icons.Default.Notifications, null) },
+                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                )
+                NavigationDrawerItem(
+                    label = { Text("Customize Home") },
+                    selected = false,
+                    onClick = { scope.launch { drawerState.close() }; activeDialog = SettingsDialogType.CUSTOMIZE_HOME },
+                    icon = { Icon(Icons.Default.Settings, null) },
                     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
                 )
             }
@@ -366,68 +355,44 @@ fun PanchangScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                when {
-                    uiState.isLoading -> {
-                        Column(
-                            modifier = Modifier.fillMaxSize(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            CircularProgressIndicator()
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(stringResource(R.string.calculating_panchang))
-                        }
+                if (uiState.isLoading) {
+                    Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
+                        CircularProgressIndicator()
+                        Spacer(Modifier.height(16.dp))
+                        Text(stringResource(R.string.calculating_panchang))
                     }
-
-                    uiState.error != null -> {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Text(
-                                text = stringResource(R.string.error_message, uiState.error!!),
-                                color = MaterialTheme.colorScheme.error
-                            )
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Button(onClick = { viewModel.fetchLocationAndCalculate() }) {
-                                Text(stringResource(R.string.retry))
-                            }
-                        }
+                } else if (uiState.error != null) {
+                    Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
+                        Text(stringResource(R.string.error_message, uiState.error!!), color = MaterialTheme.colorScheme.error)
+                        Spacer(Modifier.height(16.dp))
+                        Button(onClick = { viewModel.fetchLocationAndCalculate() }) { Text(stringResource(R.string.retry)) }
                     }
-
-                    uiState.todayPanchang != null -> {
-                        val timezoneId = uiState.location?.timezoneId ?: "Asia/Kolkata"
-                        
-                        // Main Panchang (Today)
-                        PanchangDisplay(panchang = uiState.todayPanchang!!, timezoneId = timezoneId, localizer = localizer)
-                        
-                        // Gregorian Date Details (Selected Date)
-                        uiState.selectedPanchang?.let { selected ->
-                            GregorianDetailsCard(
-                                panchang = selected,
-                                localizer = localizer,
-                                timezoneId = timezoneId,
-                                isTodaySelected = Math.abs(uiState.selectedDate - System.currentTimeMillis()) < 60000,
-                                onSelectDate = { showDatePicker = true },
-                                onResetToday = { viewModel.updateSelectedDate(System.currentTimeMillis()) }
-                            )
-                        }
+                } else if (uiState.todayPanchang != null) {
+                    val timezoneId = uiState.location?.timezoneId ?: "Asia/Kolkata"
+                    val isTodaySelected = remember(uiState.selectedDate, timezoneId) {
+                        val zone = ZoneId.of(timezoneId)
+                        val selectedLocalDate = Instant.ofEpochMilli(uiState.selectedDate).atZone(zone).toLocalDate()
+                        val todayLocalDate = LocalDate.now(zone)
+                        selectedLocalDate == todayLocalDate
                     }
                     
-                    else -> {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Text(stringResource(R.string.permission_required))
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Button(onClick = { 
-                                onRequestPermissions { granted ->
-                                    if (granted) viewModel.fetchLocationAndCalculate()
-                                }
-                            }) {
-                                Text(stringResource(R.string.grant_permission))
-                            }
+                    PanchangDisplay(
+                        todayPanchang = uiState.todayPanchang!!,
+                        selectedPanchang = uiState.selectedPanchang ?: uiState.todayPanchang!!,
+                        timezoneId = timezoneId,
+                        localizer = localizer,
+                        prefs = uiState.preferences,
+                        isTodaySelected = isTodaySelected,
+                        onSelectDate = { showDatePicker = true },
+                        onResetToday = { viewModel.updateSelectedDate(System.currentTimeMillis()) },
+                        onClickJulian = { activeDialog = SettingsDialogType.JULIAN_DETAIL }
+                    )
+                } else {
+                    Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
+                        Text(stringResource(R.string.permission_required))
+                        Spacer(Modifier.height(16.dp))
+                        Button(onClick = { onRequestPermissions { if (it) viewModel.fetchLocationAndCalculate() } }) {
+                            Text(stringResource(R.string.grant_permission))
                         }
                     }
                 }
@@ -435,39 +400,492 @@ fun PanchangScreen(
         }
     }
 
-    // Handle Active Dialogs
     when (activeDialog) {
-        SettingsDialogType.LOCATION -> LocationSettingsDialog(
-            preferences = uiState.preferences,
-            onUpdateManualLocation = { enabled, lat, lon, city -> 
-                viewModel.updateManualLocation(enabled, lat, lon, city) 
-            },
-            onDismiss = { activeDialog = null }
-        )
-        SettingsDialogType.LANGUAGE -> LanguageSettingsDialog(
-            currentScript = uiState.preferences.languageScript,
-            onUpdate = { viewModel.updateLanguageScript(it) },
-            onDismiss = { activeDialog = null }
-        )
-        SettingsDialogType.CALCULATION -> CalculationSettingsDialog(
-            ayanamsaType = uiState.preferences.ayanamsaType,
-            lunarMonthSystem = uiState.preferences.lunarMonthSystem,
-            onUpdateAyanamsa = { viewModel.updateAyanamsaType(it) },
-            onUpdateLunarMonth = { viewModel.updateLunarMonthSystem(it) },
-            onDismiss = { activeDialog = null }
-        )
-        SettingsDialogType.NOTIFICATIONS -> NotificationSettingsScreen(
-            preferences = uiState.preferences,
-            todayPanchang = uiState.todayPanchang,
-            localizer = localizer,
-            onUpdateNotifications = { viewModel.updateNotificationsEnabled(it) },
-            onSaveReminder = { viewModel.updateReminder(it) },
-            onSaveCustomCombination = { viewModel.saveCustomCombination(it) },
-            onDeleteCustomCombination = { viewModel.deleteCustomCombination(it) },
-            onDismiss = { activeDialog = null }
-        )
+        SettingsDialogType.LOCATION -> LocationSettingsDialog(uiState.preferences, { me, lat, lon, city -> viewModel.updateManualLocation(me, lat, lon, city) }, { activeDialog = null })
+        SettingsDialogType.LANGUAGE -> LanguageSettingsDialog(uiState.preferences.languageScript, { viewModel.updateLanguageScript(it) }, { activeDialog = null })
+        SettingsDialogType.CALCULATION -> CalculationSettingsDialog(uiState.preferences.ayanamsaType, uiState.preferences.lunarMonthSystem, uiState.preferences.yearSystem, { viewModel.updateAyanamsaType(it) }, { viewModel.updateLunarMonthSystem(it) }, { viewModel.updateYearSystem(it) }, { activeDialog = null })
+        SettingsDialogType.NOTIFICATIONS -> NotificationSettingsScreen(uiState.preferences, uiState.todayPanchang, localizer, { viewModel.updateNotificationsEnabled(it) }, { viewModel.updateReminder(it) }, { viewModel.saveCustomCombination(it) }, { viewModel.deleteCustomCombination(it) }, { activeDialog = null })
+        SettingsDialogType.JULIAN_DETAIL -> {
+            val pToUse = uiState.selectedPanchang ?: uiState.todayPanchang
+            if (pToUse != null) {
+                JulianDetailScreen(pToUse, localizer, uiState.preferences, uiState.location?.timezoneId ?: "Asia/Kolkata", { showDatePicker = true }, { activeDialog = null })
+            }
+        }
+        SettingsDialogType.CUSTOMIZE_HOME -> CustomizeHomeDialog(uiState.preferences, { viewModel.updateHomeCardOrder(it) }, { activeDialog = null })
         null -> {}
     }
+}
+
+@Composable
+fun CustomizeHomeDialog(preferences: AppPreferences, onUpdateOrder: (List<PanchangCardId>) -> Unit, onDismiss: () -> Unit) {
+    var currentOrder by remember { mutableStateOf(preferences.homeCardOrder) }
+    
+    // Ensure VEDIC_CLOCK is visible in settings even if missing from saved list
+    val displayList = if (PanchangCardId.VEDIC_CLOCK !in currentOrder) {
+        currentOrder.toMutableList().apply { add(1, PanchangCardId.VEDIC_CLOCK) }
+    } else currentOrder
+
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Customize Home") }, text = {
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            itemsIndexed(displayList) { index, id ->
+                ListItem(headlineContent = { 
+                    Text(id.name.replace("_", " ").lowercase().capitalizeWords()) 
+                }, trailingContent = {
+                    Row {
+                        IconButton({ val newList = displayList.toMutableList(); val item = newList.removeAt(index); newList.add(index - 1, item); currentOrder = newList }, enabled = index > 0) { Icon(Icons.Default.ExpandLess, null) }
+                        IconButton({ val newList = displayList.toMutableList(); val item = newList.removeAt(index); newList.add(index + 1, item); currentOrder = newList }, enabled = index < displayList.size - 1) { Icon(Icons.Default.ExpandMore, null) }
+                    }
+                })
+            }
+        }
+    }, confirmButton = { Button({ onUpdateOrder(currentOrder); onDismiss() }) { Text("Save") } }, dismissButton = { TextButton(onDismiss) { Text("Cancel") } })
+}
+
+@Composable
+fun PanchangDisplay(
+    todayPanchang: SthanikPanchang,
+    selectedPanchang: SthanikPanchang,
+    timezoneId: String, 
+    localizer: PanchangLocalizer, 
+    prefs: AppPreferences,
+    isTodaySelected: Boolean,
+    onSelectDate: () -> Unit,
+    onResetToday: () -> Unit,
+    onClickJulian: () -> Unit
+) {
+    val config = LocalConfiguration.current
+    val gridCols = if (config.screenWidthDp < 600) 2 else 4
+    val gridIds = setOf(PanchangCardId.TITHI, PanchangCardId.NAKSHATRA, PanchangCardId.YOGA, PanchangCardId.KARANA)
+    
+    // Ensure VEDIC_CLOCK is in the list even if missing from old preferences
+    val cardOrder = remember(prefs.homeCardOrder) {
+        if (PanchangCardId.VEDIC_CLOCK !in prefs.homeCardOrder) {
+            prefs.homeCardOrder.toMutableList().apply { add(1, PanchangCardId.VEDIC_CLOCK) }
+        } else {
+            prefs.homeCardOrder
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        var i = 0
+        while (i < cardOrder.size) {
+            val id = cardOrder[i]
+            if (id in gridIds) {
+                val batch = mutableListOf<PanchangCardId>()
+                var j = i
+                while (j < cardOrder.size && cardOrder[j] in gridIds && batch.size < gridCols) { batch.add(cardOrder[j]); j++ }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    batch.forEach { bid -> PanchangCardDispatcher(bid, todayPanchang, selectedPanchang, localizer, timezoneId, prefs, isTodaySelected, onSelectDate, onResetToday, onClickJulian, Modifier.weight(1f)) }
+                    repeat(gridCols - batch.size) { Spacer(Modifier.weight(1f)) }
+                }
+                i = j
+            } else {
+                PanchangCardDispatcher(id, todayPanchang, selectedPanchang, localizer, timezoneId, prefs, isTodaySelected, onSelectDate, onResetToday, onClickJulian, Modifier.fillMaxWidth())
+                i++
+            }
+        }
+    }
+}
+
+@Composable
+fun PanchangCardDispatcher(
+    id: PanchangCardId, 
+    todayPanchang: SthanikPanchang, 
+    selectedPanchang: SthanikPanchang, 
+    localizer: PanchangLocalizer, 
+    timezoneId: String, 
+    prefs: AppPreferences, 
+    isTodaySelected: Boolean, 
+    onSelectDate: () -> Unit, 
+    onResetToday: () -> Unit, 
+    onClickJulian: () -> Unit, 
+    modifier: Modifier = Modifier
+) {
+    when (id) {
+        PanchangCardId.VARA_SUMMARY -> VaraHeroCard(todayPanchang, localizer, timezoneId, prefs, modifier)
+        PanchangCardId.VEDIC_CLOCK -> VedicClockCard(todayPanchang, localizer, modifier)
+        PanchangCardId.TITHI -> M3GridCard(todayPanchang.labels.tithi, todayPanchang.tithi.name, todayPanchang.tithi.endTimeLocal, todayPanchang.tithi.progress.toFloat(), localizer, modifier)
+        PanchangCardId.NAKSHATRA -> M3GridCard(todayPanchang.labels.nakshatra, todayPanchang.nakshatra.name, todayPanchang.nakshatra.endTimeLocal, todayPanchang.nakshatra.progress.toFloat(), localizer, modifier)
+        PanchangCardId.YOGA -> M3GridCard(todayPanchang.labels.yoga, todayPanchang.yoga.name, todayPanchang.yoga.endTimeLocal, todayPanchang.yoga.progress.toFloat(), localizer, modifier)
+        PanchangCardId.KARANA -> M3GridCard(todayPanchang.labels.karana, todayPanchang.karana.name, todayPanchang.karana.endTimeLocal, todayPanchang.karana.progress.toFloat(), localizer, modifier)
+        PanchangCardId.MUHURTA -> MuhurtaCard(todayPanchang, localizer, modifier)
+        PanchangCardId.SANDHYA_TIMES -> SandhyaTimesCard(todayPanchang, localizer, modifier)
+        PanchangCardId.WESTERN_CALENDAR -> GregorianDetailsCard(selectedPanchang, localizer, timezoneId, isTodaySelected, onSelectDate, onResetToday, onClickJulian, modifier)
+    }
+}
+
+@Composable
+fun VaraHeroCard(panchang: SthanikPanchang, localizer: PanchangLocalizer, timezoneId: String, prefs: AppPreferences, modifier: Modifier = Modifier) {
+    val labels = panchang.labels
+    var isExpanded by remember { mutableStateOf(false) }
+    Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(28.dp), modifier = modifier) {
+        Column(modifier = Modifier.padding(vertical = 24.dp, horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            val yrL = if (prefs.yearSystem == YearSystem.VIKRAM) labels.vikram else labels.shaka
+            val yrV = if (prefs.yearSystem == YearSystem.VIKRAM) panchang.vikramSamvat else panchang.shakaSamvat
+            Text("$yrL ${localizer.formatNumber(yrV)} • ${panchang.samvatsara}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
+            Spacer(Modifier.height(8.dp))
+            Text(panchang.vara.name, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Text(panchang.lunarMonth, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            Spacer(Modifier.height(16.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                TimeDisplayHero(labels.sunrise, localizer.formatNumber(formatTime(panchang.sunrise, timezoneId)))
+                TimeDisplayHero(labels.sunset, localizer.formatNumber(formatTime(panchang.sunset, timezoneId)))
+            }
+            Spacer(Modifier.height(16.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.1f))
+            Row(modifier = Modifier.fillMaxWidth().clickable { isExpanded = !isExpanded }.padding(top = 12.dp), Arrangement.Center, Alignment.CenterVertically) {
+                Icon(if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(8.dp))
+                Text("More Details", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            }
+            AnimatedVisibility(isExpanded, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                Column(modifier = Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), Arrangement.SpaceAround) { SummaryInfoItem(labels.sunRashi, panchang.sunRashi, true); SummaryInfoItem(labels.moonRashi, panchang.moonRashi, true) }
+                    Row(modifier = Modifier.fillMaxWidth(), Arrangement.SpaceAround) { SummaryInfoItem(labels.ayana, panchang.ayana, true); SummaryInfoItem(labels.ritu, panchang.ritu, true) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun VedicClockCard(panchang: SthanikPanchang, localizer: PanchangLocalizer, modifier: Modifier = Modifier) {
+    val vt = panchang.vedicTime ?: return
+    Card(modifier, colors = CardDefaults.cardColors(MaterialTheme.colorScheme.primaryContainer), shape = RoundedCornerShape(28.dp)) {
+        Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(panchang.labels.vedicClock.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, letterSpacing = 1.sp)
+            Spacer(Modifier.height(8.dp))
+            Text(localizer.formatNumber(vt.formatted), style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                VedicUnitItem(panchang.labels.ghati, vt.ghati, localizer)
+                VedicUnitItem(panchang.labels.pala, vt.pala, localizer)
+                VedicUnitItem(panchang.labels.vipala, vt.vipala, localizer)
+            }
+        }
+    }
+}
+
+@Composable
+fun VedicUnitItem(label: String, value: Int, localizer: PanchangLocalizer) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(localizer.formatNumber(value), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(0.7f))
+    }
+}
+
+@Composable
+fun M3GridCard(
+    label: String,
+    value: String,
+    endTime: String?,
+    progress: Float,
+    localizer: PanchangLocalizer,
+    modifier: Modifier = Modifier
+) {
+    val configuration = LocalConfiguration.current
+    val isTablet = configuration.screenWidthDp >= 600
+
+    Card(
+        modifier = modifier
+            .then(if (isTablet) Modifier.height(130.dp) else Modifier.aspectRatio(1f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = RoundedCornerShape(28.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = label.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                letterSpacing = 1.sp
+            )
+            Column {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(CircleShape),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
+                    )
+                    Surface(
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = localizer.formatNumber(endTime ?: ""),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun MuhurtaCard(panchang: SthanikPanchang, localizer: PanchangLocalizer, modifier: Modifier = Modifier) {
+    val ct = System.currentTimeMillis()
+    val cm = panchang.muhurtas.find { ct >= it.startTimeUtc && ct < it.endTimeUtc }
+    if (cm != null) {
+        Card(modifier, colors = CardDefaults.cardColors(MaterialTheme.colorScheme.secondaryContainer), shape = RoundedCornerShape(28.dp)) {
+            Column(modifier = Modifier.padding(20.dp)) {
+                Text(panchang.labels.currentMuhurta, style = MaterialTheme.typography.labelMedium)
+                Spacer(Modifier.height(8.dp))
+                Text(cm.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("${localizer.formatNumber(cm.startTimeLocal)} - ${localizer.formatNumber(cm.endTimeLocal)}")
+                val p = (ct - cm.startTimeUtc).toFloat() / (cm.endTimeUtc - cm.startTimeUtc).toFloat()
+                Spacer(Modifier.height(12.dp))
+                LinearProgressIndicator(progress = { p.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(8.dp), strokeCap = StrokeCap.Round)
+            }
+        }
+    }
+}
+
+@Composable
+fun SandhyaTimesCard(panchang: SthanikPanchang, localizer: PanchangLocalizer, modifier: Modifier = Modifier) {
+    Card(modifier, colors = CardDefaults.cardColors(MaterialTheme.colorScheme.surfaceVariant), shape = RoundedCornerShape(28.dp)) {
+        Column(modifier = Modifier.padding(20.dp)) {
+            Text(panchang.labels.kalaCalculation, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.height(12.dp))
+            panchang.pratahSandhya?.let {
+                SandhyaRow(it.name, it.startTimeLocal, it.endTimeLocal, localizer)
+            }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            panchang.sayamSandhya?.let {
+                SandhyaRow(it.name, it.startTimeLocal, it.endTimeLocal, localizer)
+            }
+        }
+    }
+}
+
+@Composable
+fun SandhyaRow(label: String, start: String, end: String, localizer: PanchangLocalizer) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+        Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(8.dp)) {
+            Text(
+                "${localizer.formatNumber(start)} - ${localizer.formatNumber(end)}",
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+        }
+    }
+}
+
+@Composable
+fun TimeDisplayHero(label: String, time: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.6f))
+        Text(time, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+fun SummaryInfoItem(label: String, value: String, onPrimary: Boolean = false) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = if (onPrimary) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.6f) else MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = if (onPrimary) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+@Composable
+fun GregorianDetailsCard(panchang: SthanikPanchang, localizer: PanchangLocalizer, timezoneId: String, isTodaySelected: Boolean, onSelectDate: () -> Unit, onResetToday: () -> Unit, onClickJulian: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(shape = RoundedCornerShape(28.dp), tonalElevation = 1.dp, modifier = modifier.fillMaxWidth().clickable { onClickJulian() }) {
+        Column(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Western Calendar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+                Row {
+                    IconButton(onClick = onSelectDate) { Icon(Icons.Default.CalendarMonth, null, tint = MaterialTheme.colorScheme.primary) }
+                    if (!isTodaySelected) IconButton(onClick = onResetToday) { Icon(Icons.Default.RestartAlt, null, tint = MaterialTheme.colorScheme.secondary) }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    formatFullDate(panchang.date, timezoneId),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                if (isTodaySelected) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            "TODAY",
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                    }
+                }
+            }
+            HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), thickness = 0.5.dp)
+            TransitionItem("Tithi Transition", panchang.tithi.name, localizer.getTithiName((panchang.tithi.number % 30) + 1), panchang.tithi.endTimeLocal, localizer)
+        }
+    }
+}
+
+@Composable
+fun TransitionItem(label: String, from: String, to: String, at: String, localizer: PanchangLocalizer) {
+    Column {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(from, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            Icon(Icons.Default.Today, null, modifier = Modifier.size(16.dp).padding(horizontal = 4.dp), tint = MaterialTheme.colorScheme.outline)
+            Text(to, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.weight(1f))
+            Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = RoundedCornerShape(8.dp)) { Text(localizer.formatNumber(at), modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onTertiaryContainer) }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PanchangTopBar(appTitle: String, cityName: String, onMenuClick: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
+    TopAppBar(
+        title = {
+            Column {
+                Text(appTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.LocationOn, null, Modifier.size(14.dp), MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(4.dp))
+                    Text(cityName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        },
+        navigationIcon = { IconButton(onClick = onMenuClick) { Icon(Icons.Default.Menu, null) } },
+        actions = actions
+    )
+}
+
+@Composable
+fun LocationSettingsDialog(prefs: AppPreferences, onUpdate: (Boolean, Double, Double, String?) -> Unit, onDismiss: () -> Unit) {
+    var me by remember { mutableStateOf(prefs.manualLocationEnabled) }
+    var lat by remember { mutableStateOf(prefs.manualLatitude.toString()) }
+    var lon by remember { mutableStateOf(prefs.manualLongitude.toString()) }
+    var city by remember { mutableStateOf(prefs.manualCityName ?: "") }
+
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Location Settings") }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Automatic GPS Option
+            Row(Modifier.fillMaxWidth().clickable { me = false }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(!me, { me = false })
+                Spacer(Modifier.width(12.dp))
+                Column { Text("Current Location (GPS)"); Text("Automatically detect location", style = MaterialTheme.typography.labelSmall) }
+            }
+
+            // Manual Location Option (Premium lock removed)
+            Row(Modifier.fillMaxWidth().clickable { me = true }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(me, { me = true }) // Always enabled
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text("Manual Location")
+                    Text("Set coordinates manually", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+
+            // Input Fields (Always show if 'me' is true, ignoring isPremium)
+            if (me) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(city, { city = it }, label = { Text("City Name") }, modifier = Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(lat, { lat = it }, label = { Text("Latitude") }, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                        OutlinedTextField(lon, { lon = it }, label = { Text("Longitude") }, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    }
+                }
+            }
+        }
+    }, confirmButton = { TextButton(onClick = { onUpdate(me, lat.toDoubleOrNull() ?: 0.0, lon.toDoubleOrNull() ?: 0.0, city.ifBlank { null }); onDismiss() }) { Text("Save") } }, dismissButton = { TextButton(onDismiss) { Text("Cancel") } })
+}
+
+@Composable
+fun LanguageSettingsDialog(curr: LanguageScript, onUpdate: (LanguageScript) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Language & Script") }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { LanguageScript.entries.forEach { s ->
+            Row(Modifier.fillMaxWidth().clickable { onUpdate(s) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(curr == s, { onUpdate(s) })
+                Spacer(Modifier.width(12.dp))
+                Text(s.name.replace("_", " ").lowercase().capitalizeWords())
+            }
+        } }
+    }, confirmButton = { TextButton(onDismiss) { Text("Done") } })
+}
+
+@Composable
+fun CalculationSettingsDialog(ayan: AyanamsaType, lun: LunarMonthSystem, yr: YearSystem, onA: (AyanamsaType) -> Unit, onL: (LunarMonthSystem) -> Unit, onY: (YearSystem) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Calculation System") }, text = {
+        Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            // 1. Year System (Top)
+            Text("Year System", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            YearSystem.entries.forEach { s ->
+                Row(Modifier.fillMaxWidth().clickable { 
+                    onY(s)
+                    if (s == YearSystem.SHAKA) onL(LunarMonthSystem.AMANTA)
+                    else if (s == YearSystem.VIKRAM) onL(LunarMonthSystem.PURNIMANTA)
+                }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(yr == s, { 
+                        onY(s)
+                        if (s == YearSystem.SHAKA) onL(LunarMonthSystem.AMANTA)
+                        else if (s == YearSystem.VIKRAM) onL(LunarMonthSystem.PURNIMANTA)
+                    })
+                    Spacer(Modifier.width(8.dp))
+                    Text(s.name.lowercase().capitalizeWords())
+                }
+            }
+            
+            HorizontalDivider()
+            
+            // 2. Lunar Month System
+            Column {
+                Text("Lunar Month System", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                LunarMonthSystem.entries.forEach { s ->
+                    Row(Modifier.fillMaxWidth().clickable { onL(s) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(lun == s, { onL(s) })
+                        Spacer(Modifier.width(8.dp))
+                        Text(s.name.lowercase().capitalizeWords())
+                    }
+                }
+                Text(
+                    text = "Auto-selected. Tap to change.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 32.dp, top = 2.dp)
+                )
+            }
+            
+            HorizontalDivider()
+            
+            // 3. Ayanamsa (Last)
+            Text("Ayanamsa", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            AyanamsaType.entries.forEach { t ->
+                Row(Modifier.fillMaxWidth().clickable { onA(t) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(ayan == t, { onA(t) })
+                    Spacer(Modifier.width(8.dp))
+                    Text(t.name.replace("_", " ").lowercase().capitalizeWords())
+                }
+            }
+        }
+    }, confirmButton = { TextButton(onDismiss) { Text("Done") } })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -488,11 +906,8 @@ fun NotificationSettingsScreen(
     val sheetState = rememberModalBottomSheetState()
 
     BackHandler {
-        if (currentScreen == ReminderScreenType.DASHBOARD) {
-            onDismiss()
-        } else {
-            currentScreen = ReminderScreenType.DASHBOARD
-        }
+        if (currentScreen == ReminderScreenType.DASHBOARD) onDismiss()
+        else currentScreen = ReminderScreenType.DASHBOARD
     }
 
     Surface(modifier = Modifier.fillMaxSize()) {
@@ -512,315 +927,123 @@ fun NotificationSettingsScreen(
                         IconButton(onClick = {
                             if (currentScreen == ReminderScreenType.DASHBOARD) onDismiss()
                             else currentScreen = ReminderScreenType.DASHBOARD
-                        }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                        }
+                        }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                     }
                 )
             },
             floatingActionButton = {
                 if (currentScreen == ReminderScreenType.CUSTOM) {
-                    FloatingActionButton(onClick = { 
-                        showCustomEditor = CustomCombination(id = UUID.randomUUID().toString(), name = "") 
-                    }) {
-                        Icon(Icons.Default.Add, "Add Combination")
+                    FloatingActionButton(onClick = { showCustomEditor = CustomCombination(UUID.randomUUID().toString(), "") }) {
+                        Icon(Icons.Default.Add, "Add")
                     }
                 }
             }
         ) { padding ->
             LazyColumn(modifier = Modifier.padding(padding)) {
                 if (currentScreen == ReminderScreenType.DASHBOARD) {
-                    // Master Switch
                     item {
-                        ListItem(
-                            headlineContent = { Text("Master Notifications") },
-                            trailingContent = {
-                                Switch(checked = preferences.notificationEnabled, onCheckedChange = onUpdateNotifications)
-                            }
-                        )
+                        ListItem(headlineContent = { Text("Master Notifications") }, trailingContent = { Switch(preferences.notificationEnabled, onUpdateNotifications) })
                         HorizontalDivider()
                     }
-
-                    // 1. QUICK SETUP (FAVORITES)
                     item {
-                        Text("Recommended", style = MaterialTheme.typography.titleSmall, 
-                             modifier = Modifier.padding(16.dp))
+                        Text("Recommended", modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.titleSmall)
                         Row(modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
-                            QuickSetupCard("Brahma Muhurta", "Daily Alarm", Icons.Default.Alarm) {
-                                selectedReminderId = "muhurta_2" to "Brahma Muhurta"
-                            }
-                            QuickSetupCard("Ekadashi", "Vrat Reminder", Icons.Default.NotificationsActive) {
-                                selectedReminderId = "vrat_ekadashi" to "Ekadashi"
-                            }
-                            QuickSetupCard("Rahu Kaalam", "Daily Alert", Icons.Default.Info) {
-                                selectedReminderId = "kala_rahu" to "Rahu Kaalam"
-                            }
+                            QuickSetupCard("Brahma Muhurta", "Daily Alarm", Icons.Default.Alarm) { selectedReminderId = "muhurta_2" to "Brahma Muhurta" }
+                            QuickSetupCard("Ekadashi", "Vrat Reminder", Icons.Default.NotificationsActive) { selectedReminderId = "vrat_ekadashi" to "Ekadashi" }
+                            QuickSetupCard("Rahu Kaalam", "Daily Alert", Icons.Default.Info) { selectedReminderId = "kala_rahu" to "Rahu Kaalam" }
                         }
                     }
-
-                    // 2. CATEGORIES
-                    item { Text("Categories", style = MaterialTheme.typography.titleSmall, 
-                                modifier = Modifier.padding(16.dp)) }
-                    
+                    item { Text("Categories", modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.titleSmall) }
                     item {
-                        CategoryItem("Daily Muhurtas", "Brahma Muhurta, Abhijit, Rahu Kaalam...", Icons.Default.WbSunny) {
-                            currentScreen = ReminderScreenType.DAILY_MUHURTAS
-                        }
-                        CategoryItem("Panchang Changes", "Tithi, Nakshatra, Rashi entry/exit", Icons.Default.AutoGraph) {
-                            currentScreen = ReminderScreenType.PANCHANG_CHANGES
-                        }
-                        CategoryItem("Vrats & Festivals", "Ekadashi, Sankashti, Purnima...", Icons.Default.CalendarToday) {
-                            currentScreen = ReminderScreenType.VRATS_FESTIVALS
-                        }
-                        CategoryItem("Custom Combinations", "e.g., Pushya + Thursday", Icons.Default.Star) {
-                            currentScreen = ReminderScreenType.CUSTOM
-                        }
+                        CategoryItem("Daily Muhurtas", "Brahma Muhurta, Abhijit, Rahu Kaalam...", Icons.Default.WbSunny) { currentScreen = ReminderScreenType.DAILY_MUHURTAS }
+                        CategoryItem("Panchang Changes", "Tithi, Nakshatra, Rashi entry/exit", Icons.Default.AutoGraph) { currentScreen = ReminderScreenType.PANCHANG_CHANGES }
+                        CategoryItem("Vrats & Festivals", "Ekadashi, Sankashti, Purnima...", Icons.Default.CalendarToday) { currentScreen = ReminderScreenType.VRATS_FESTIVALS }
+                        CategoryItem("Custom Combinations", "e.g., Pushya + Thursday", Icons.Default.Star) { currentScreen = ReminderScreenType.CUSTOM }
                     }
                 } else if (currentScreen == ReminderScreenType.CUSTOM) {
                     if (preferences.customCombinations.isEmpty()) {
-                        item {
-                            Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                                Text("No custom combinations defined.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
+                        item { Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { Text("No custom combinations.", color = MaterialTheme.colorScheme.onSurfaceVariant) } }
                     } else {
                         items(preferences.customCombinations) { combo ->
-                            val config = preferences.reminders[combo.id] ?: ReminderConfig(combo.id)
+                            val cfg = preferences.reminders[combo.id] ?: ReminderConfig(combo.id)
                             ListItem(
-                                headlineContent = { Text(combo.name.ifBlank { "Untitled Combination" }) },
-                                supportingContent = {
-                                    val summary = mutableListOf<String>()
-                                    combo.tithi?.let { summary.add("Tithi #$it") }
-                                    combo.nakshatra?.let { summary.add("Nakshatra #$it") }
-                                    combo.vara?.let { summary.add(localizer.getVaraName(it)) }
-                                    Text(summary.joinToString(" + "))
-                                },
-                                trailingContent = {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Switch(
-                                            checked = config.isEnabled,
-                                            onCheckedChange = { 
-                                                if (it) selectedReminderId = combo.id to combo.name
-                                                else onSaveReminder(config.copy(isEnabled = false))
-                                            },
-                                            enabled = preferences.notificationEnabled
-                                        )
-                                        IconButton(onClick = { onDeleteCustomCombination(combo.id) }) {
-                                            Icon(Icons.Default.Delete, "Delete", tint = MaterialTheme.colorScheme.error)
-                                        }
-                                    }
-                                },
+                                headlineContent = { Text(combo.name.ifBlank { "Untitled" }) },
+                                supportingContent = { Text(listOfNotNull(combo.tithi?.let { "Tithi #$it" }, combo.nakshatra?.let { "Nakshatra #$it" }, combo.vara?.let { localizer.getVaraName(it) }).joinToString(" + ")) },
+                                trailingContent = { Row(verticalAlignment = Alignment.CenterVertically) { Switch(cfg.isEnabled, { if (it) selectedReminderId = combo.id to combo.name else onSaveReminder(cfg.copy(isEnabled = false)) }, enabled = preferences.notificationEnabled); IconButton(onClick = { onDeleteCustomCombination(combo.id) }) { Icon(Icons.Default.Delete, "Delete", tint = MaterialTheme.colorScheme.error) } } },
                                 modifier = Modifier.clickable { showCustomEditor = combo }
                             )
                         }
                     }
                 } else {
-                    // Category Content
-                    val items = when (currentScreen) {
-                        ReminderScreenType.DAILY_MUHURTAS -> {
-                            val list = mutableListOf<Pair<String, String>>()
-                            todayPanchang?.muhurtas?.forEach { list.add("muhurta_${it.number}" to it.name) }
-                            list.add("kala_rahu" to "Rahu Kaalam")
-                            list.add("kala_yama" to "Yamaganda")
-                            list.add("kala_gulika" to "Gulika Kaalam")
-                            list
-                        }
-                        ReminderScreenType.PANCHANG_CHANGES -> {
-                            listOf(
-                                "change_tithi" to "Tithi Transition",
-                                "change_nakshatra" to "Nakshatra Transition",
-                                "change_rashi" to "Rashi Transition"
-                            )
-                        }
-                        ReminderScreenType.VRATS_FESTIVALS -> {
-                            listOf(
-                                "vrat_ekadashi" to "Ekadashi",
-                                "vrat_sankashti" to "Sankashti Chaturthi",
-                                "vrat_purnima" to "Purnima",
-                                "vrat_amavasya" to "Amavasya"
-                            )
-                        }
+                    val list = when (currentScreen) {
+                        ReminderScreenType.DAILY_MUHURTAS -> mutableListOf<Pair<String, String>>().apply { if (todayPanchang != null) { todayPanchang.muhurtas.forEach { add("muhurta_${it.number}" to it.name) } }; addAll(listOf("kala_rahu" to "Rahu Kaalam", "kala_yama" to "Yamaganda", "kala_gulika" to "Gulika Kaalam")) }
+                        ReminderScreenType.PANCHANG_CHANGES -> listOf("change_tithi" to "Tithi Transition", "change_nakshatra" to "Nakshatra Transition", "change_rashi" to "Rashi Transition")
+                        ReminderScreenType.VRATS_FESTIVALS -> listOf("vrat_ekadashi" to "Ekadashi", "vrat_sankashti" to "Sankashti Chaturthi", "vrat_purnima" to "Purnima", "vrat_amavasya" to "Amavasya")
                         else -> emptyList()
                     }
-
-                    items(items) { (id, name) ->
-                        val config = preferences.reminders[id] ?: ReminderConfig(id)
+                    items(list) { (id, name) ->
+                        val cfg = preferences.reminders[id] ?: ReminderConfig(id)
                         ListItem(
                             headlineContent = { Text(name) },
-                            supportingContent = {
-                                if (config.isEnabled) {
-                                    Text("${config.alertStyle.name.lowercase().capitalizeWords()} - ${config.leadTimeMinutes}m before")
-                                } else {
-                                    Text("Disabled")
-                                }
-                            },
-                            trailingContent = {
-                                Switch(
-                                    checked = config.isEnabled,
-                                    onCheckedChange = { 
-                                        if (it) selectedReminderId = id to name
-                                        else onSaveReminder(config.copy(isEnabled = false))
-                                    },
-                                    enabled = preferences.notificationEnabled
-                                )
-                            },
-                            modifier = Modifier.clickable(enabled = preferences.notificationEnabled) {
-                                selectedReminderId = id to name
-                            }
+                            supportingContent = { Text(if (cfg.isEnabled) "${cfg.alertStyle.name.lowercase().capitalizeWords()} - ${cfg.leadTimeMinutes}m before" else "Disabled") },
+                            trailingContent = { Switch(cfg.isEnabled, { if (it) selectedReminderId = id to name else onSaveReminder(cfg.copy(isEnabled = false)) }, enabled = preferences.notificationEnabled) },
+                            modifier = Modifier.clickable(enabled = preferences.notificationEnabled) { selectedReminderId = id to name }
                         )
                     }
                 }
             }
         }
-
         if (selectedReminderId != null) {
-            ModalBottomSheet(
-                onDismissRequest = { selectedReminderId = null },
-                sheetState = sheetState
-            ) {
-                ReminderConfigSheet(
-                    reminderId = selectedReminderId!!.first,
-                    reminderName = selectedReminderId!!.second,
-                    currentConfig = preferences.reminders[selectedReminderId!!.first] ?: ReminderConfig(selectedReminderId!!.first),
-                    onSave = {
-                        onSaveReminder(it)
-                        selectedReminderId = null
-                    }
-                )
+            ModalBottomSheet(onDismissRequest = { selectedReminderId = null }, sheetState = sheetState) {
+                ReminderConfigSheet(selectedReminderId!!.first, selectedReminderId!!.second, preferences.reminders[selectedReminderId!!.first] ?: ReminderConfig(selectedReminderId!!.first), { onSaveReminder(it); selectedReminderId = null })
             }
         }
-
         if (showCustomEditor != null) {
-            CustomCombinationEditor(
-                combination = showCustomEditor!!,
-                localizer = localizer,
-                onSave = {
-                    onSaveCustomCombination(it)
-                    showCustomEditor = null
-                },
-                onDismiss = { showCustomEditor = null }
-            )
+            CustomCombinationEditor(showCustomEditor!!, localizer, { onSaveCustomCombination(it); showCustomEditor = null }, { showCustomEditor = null })
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CustomCombinationEditor(
-    combination: CustomCombination,
-    localizer: PanchangLocalizer,
-    onSave: (CustomCombination) -> Unit,
-    onDismiss: () -> Unit
-) {
+fun CustomCombinationEditor(combination: CustomCombination, localizer: PanchangLocalizer, onSave: (CustomCombination) -> Unit, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf(combination.name) }
-    var selectedTithi by remember { mutableStateOf(combination.tithi) }
-    var selectedNakshatra by remember { mutableStateOf(combination.nakshatra) }
-    var selectedVara by remember { mutableStateOf(combination.vara) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (combination.name.isBlank()) "New Combination" else "Edit Combination") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Name (e.g. Guru Pushya)") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                PanchangPicker(
-                    label = "Tithi",
-                    current = selectedTithi,
-                    options = (1..30).toList(),
-                    toValue = { if (it == 0) null else it },
-                    format = { if (it == null) "None" else "#$it ${localizer.getTithiName(it)}" }
-                ) { selectedTithi = it }
-
-                PanchangPicker(
-                    label = "Nakshatra",
-                    current = selectedNakshatra,
-                    options = (1..27).toList(),
-                    toValue = { if (it == 0) null else it },
-                    format = { if (it == null) "None" else "#$it ${localizer.getNakshatraName(it)}" }
-                ) { selectedNakshatra = it }
-
-                PanchangPicker(
-                    label = "Weekday",
-                    current = selectedVara,
-                    options = (1..7).toList(),
-                    toValue = { if (it == 0) null else it },
-                    format = { if (it == null) "None" else localizer.getVaraName(it) }
-                ) { selectedVara = it }
-            }
-        },
-        confirmButton = {
-            Button(onClick = { 
-                onSave(combination.copy(
-                    name = name,
-                    tithi = selectedTithi,
-                    nakshatra = selectedNakshatra,
-                    vara = selectedVara
-                )) 
-            }) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
+    var tithi by remember { mutableStateOf(combination.tithi) }
+    var nak by remember { mutableStateOf(combination.nakshatra) }
+    var vara by remember { mutableStateOf(combination.vara) }
+    var yoga by remember { mutableStateOf(combination.yoga) }
+    var karana by remember { mutableStateOf(combination.karana) }
+    
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(if (combination.name.isBlank()) "New Combination" else "Edit Combination") }, text = {
+        Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            OutlinedTextField(name, { name = it }, label = { Text("Name") }, modifier = Modifier.fillMaxWidth())
+            PanchangPicker("Tithi", tithi, (1..30).toList(), { if (it == 0) null else it }, { if (it == null) "None" else "#$it ${localizer.getTithiName(it)}" }) { tithi = it }
+            PanchangPicker("Nakshatra", nak, (1..27).toList(), { if (it == 0) null else it }, { if (it == null) "None" else "#$it ${localizer.getNakshatraName(it)}" }) { nak = it }
+            PanchangPicker("Weekday", vara, (1..7).toList(), { if (it == 0) null else it }, { if (it == null) "None" else localizer.getVaraName(it) }) { vara = it }
+            PanchangPicker("Yoga", yoga, (1..27).toList(), { if (it == 0) null else it }, { if (it == null) "None" else "#$it ${localizer.getYogaName(it)}" }) { yoga = it }
+            PanchangPicker("Karana", karana, (1..60).toList(), { if (it == 0) null else it }, { if (it == null) "None" else "#$it ${localizer.getKaranaName(it)}" }) { karana = it }
+        }
+    }, confirmButton = { Button(onClick = { onSave(combination.copy( name = name, tithi = tithi, nakshatra = nak, vara = vara, yoga = yoga, karana = karana)) }) { Text("Save") } }, dismissButton = { TextButton(onDismiss) { Text("Cancel") } })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun <T> PanchangPicker(
-    label: String,
-    current: T?,
-    options: List<T>,
-    toValue: (Int) -> T?,
-    format: (T?) -> String,
-    onSelected: (T?) -> Unit
-) {
-    var expanded by remember { mutableStateOf(false) }
-    
-    ExposedDropdownMenuBox(
-        expanded = expanded,
-        onExpandedChange = { expanded = !expanded }
-    ) {
-        OutlinedTextField(
-            value = format(current),
-            onValueChange = {},
-            readOnly = true,
-            label = { Text(label) },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            modifier = Modifier.menuAnchor().fillMaxWidth()
-        )
-        ExposedDropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false }
-        ) {
-            DropdownMenuItem(
-                text = { Text("None") },
-                onClick = { onSelected(null); expanded = false }
-            )
-            options.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(format(option)) },
-                    onClick = { onSelected(option); expanded = false }
-                )
-            }
+fun <T> PanchangPicker(label: String, current: T?, options: List<T>, toValue: (Int) -> T?, format: (T?) -> String, onSelected: (T?) -> Unit) {
+    var exp by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(exp, { exp = !exp }) {
+        OutlinedTextField(format(current), {}, readOnly = true, label = { Text(label) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(exp) }, modifier = Modifier.menuAnchor().fillMaxWidth())
+        ExposedDropdownMenu(exp, { exp = false }) {
+            DropdownMenuItem(text = { Text("None") }, onClick = { onSelected(null); exp = false })
+            options.forEach { o -> DropdownMenuItem(text = { Text(format(o)) }, onClick = { onSelected(o); exp = false }) }
         }
     }
 }
 
 @Composable
 fun QuickSetupCard(title: String, subtitle: String, icon: ImageVector, onClick: () -> Unit) {
-    Card(
-        modifier = Modifier
-            .width(160.dp)
-            .padding(8.dp)
-            .clickable { onClick() },
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-    ) {
+    Card(modifier = Modifier.width(160.dp).padding(8.dp).clickable { onClick() }, colors = CardDefaults.cardColors(MaterialTheme.colorScheme.surfaceVariant)) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(12.dp))
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(subtitle, style = MaterialTheme.typography.labelSmall)
@@ -830,741 +1053,169 @@ fun QuickSetupCard(title: String, subtitle: String, icon: ImageVector, onClick: 
 
 @Composable
 fun CategoryItem(title: String, subtitle: String, icon: ImageVector, onClick: () -> Unit) {
-    ListItem(
-        headlineContent = { Text(title) },
-        supportingContent = { Text(subtitle) },
-        leadingContent = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-        modifier = Modifier.clickable { onClick() }
-    )
+    ListItem(headlineContent = { Text(title) }, supportingContent = { Text(subtitle) }, leadingContent = { Icon(icon, null, tint = MaterialTheme.colorScheme.primary) }, modifier = Modifier.clickable { onClick() })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ReminderConfigSheet(
-    reminderId: String,
-    reminderName: String,
-    currentConfig: ReminderConfig,
-    onSave: (ReminderConfig) -> Unit
-) {
-    var alertStyle by remember { mutableStateOf(currentConfig.alertStyle) }
-    var leadTime by remember { mutableFloatStateOf(currentConfig.leadTimeMinutes.toFloat()) }
-
+fun ReminderConfigSheet(reminderId: String, reminderName: String, current: ReminderConfig, onSave: (ReminderConfig) -> Unit) {
+    var style by remember { mutableStateOf(current.alertStyle) }
+    var time by remember { mutableFloatStateOf(current.leadTimeMinutes.toFloat()) }
     Column(modifier = Modifier.padding(24.dp).padding(bottom = 32.dp)) {
         Text(reminderName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        
         Spacer(Modifier.height(24.dp))
-        
         Text("Alert Style", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.height(8.dp))
         Row {
-            FilterChip(
-                selected = alertStyle == AlertStyle.ALARM,
-                onClick = { alertStyle = AlertStyle.ALARM },
-                label = { Text("Alarm (Sound)") },
-                leadingIcon = { if (alertStyle == AlertStyle.ALARM) Icon(Icons.Default.Alarm, null, Modifier.size(18.dp)) }
-            )
+            FilterChip(style == AlertStyle.ALARM, { style = AlertStyle.ALARM }, label = { Text("Alarm") }, leadingIcon = { if (style == AlertStyle.ALARM) Icon(Icons.Default.Alarm, null, Modifier.size(18.dp)) })
             Spacer(Modifier.width(8.dp))
-            FilterChip(
-                selected = alertStyle == AlertStyle.NOTIFICATION,
-                onClick = { alertStyle = AlertStyle.NOTIFICATION },
-                label = { Text("Notification") },
-                leadingIcon = { if (alertStyle == AlertStyle.NOTIFICATION) Icon(Icons.Default.Notifications, null, Modifier.size(18.dp)) }
-            )
+            FilterChip(style == AlertStyle.NOTIFICATION, { style = AlertStyle.NOTIFICATION }, label = { Text("Notification") }, leadingIcon = { if (style == AlertStyle.NOTIFICATION) Icon(Icons.Default.Notifications, null, Modifier.size(18.dp)) })
         }
-
         Spacer(Modifier.height(24.dp))
-
         Text("Remind me before", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.height(8.dp))
-        Slider(
-            value = leadTime,
-            onValueChange = { leadTime = it },
-            valueRange = 0f..60f,
-            steps = 11 // 0, 5, 10, ... 60
-        )
-        Text("${leadTime.toInt()} minutes before event", style = MaterialTheme.typography.bodyMedium)
-        
+        Slider(time, { time = it }, valueRange = 0f..60f, steps = 11)
+        Text("${time.toInt()} minutes before", style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(32.dp))
-        
-        Button(
-            onClick = { 
-                onSave(currentConfig.copy(
-                    isEnabled = true,
-                    alertStyle = alertStyle,
-                    leadTimeMinutes = leadTime.toInt()
-                )) 
-            }, 
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Set Reminder")
+        Button({ onSave(current.copy(isEnabled = true, alertStyle = style, leadTimeMinutes = time.toInt())) }, Modifier.fillMaxWidth()) { Text("Set Reminder") }
+    }
+}
+
+enum class ReminderScreenType { DASHBOARD, DAILY_MUHURTAS, PANCHANG_CHANGES, VRATS_FESTIVALS, CUSTOM }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun JulianDetailScreen(panchang: SthanikPanchang, localizer: PanchangLocalizer, prefs: AppPreferences, timezoneId: String, onSelectDate: () -> Unit, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Scaffold(topBar = { CenterAlignedTopAppBar(title = { Text("Pachyatya Dinadarshika") }, navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, null) } }, actions = { IconButton(onClick = onSelectDate) { Icon(Icons.Default.CalendarMonth, null) } }) }) { padding ->
+                LazyColumn(modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    item { Spacer(Modifier.height(8.dp)) }
+                    item { Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(MaterialTheme.colorScheme.primaryContainer)) { Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) { Text(formatFullDate(panchang.date, timezoneId), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary); Spacer(Modifier.height(8.dp)); Text("${panchang.vara.name}, ${panchang.lunarMonth}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center); Text("${panchang.paksha} ${panchang.tithi.name}", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center); Spacer(Modifier.height(12.dp)); val yrL = if (prefs.yearSystem == YearSystem.VIKRAM) panchang.labels.vikram else panchang.labels.shaka; val yrV = if (prefs.yearSystem == YearSystem.VIKRAM) panchang.vikramSamvat else panchang.shakaSamvat; Text("$yrL ${localizer.formatNumber(yrV)} • ${panchang.samvatsara}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(0.8f), textAlign = TextAlign.Center); Spacer(Modifier.height(16.dp)); HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(0.1f)); Spacer(Modifier.height(16.dp)); Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { TimeDisplaySmall(panchang.labels.sunrise, localizer.formatNumber(formatTime(panchang.sunrise, timezoneId))); TimeDisplaySmall(panchang.labels.sunset, localizer.formatNumber(formatTime(panchang.sunset, timezoneId))) }; Spacer(Modifier.height(12.dp)); Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { if (panchang.moonrise != null) { TimeDisplaySmall(panchang.labels.moonrise, localizer.formatNumber(formatTime(panchang.moonrise, timezoneId))) }; if (panchang.moonset != null) { TimeDisplaySmall(panchang.labels.moonset, localizer.formatNumber(formatTime(panchang.moonset, timezoneId))) } } } } }
+                    item { CardSection("Panchanga") { Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { val prev = if (panchang.vara.number == 1) 7 else panchang.vara.number - 1; TransitionItem("Vara Transition", localizer.getVaraName(prev), panchang.vara.name, formatTime(panchang.sunrise, timezoneId), localizer); TransitionItem("Tithi Ends", panchang.tithi.name, localizer.getTithiName((panchang.tithi.number % 30) + 1), panchang.tithi.endTimeLocal, localizer); TransitionItem("Nakshatra Ends", panchang.nakshatra.name, localizer.getNakshatraName((panchang.nakshatra.number % 27) + 1), panchang.nakshatra.endTimeLocal, localizer); TransitionItem("Yoga Ends", panchang.yoga.name, localizer.getYogaName((panchang.yoga.number % 27) + 1), panchang.yoga.endTimeLocal, localizer); TransitionItem("Karana Ends", panchang.karana.name, localizer.getKaranaName((panchang.karana.number % 60) + 1), panchang.karana.endTimeLocal, localizer) } } }
+                    item { Text("Planet Positions & Transits", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+                    val pids = listOf(SweConst.SE_SUN, SweConst.SE_MOON, SweConst.SE_MARS, SweConst.SE_MERCURY, SweConst.SE_JUPITER, SweConst.SE_VENUS, SweConst.SE_SATURN, SweConst.SE_TRUE_NODE, 100)
+                    items(pids) { pid -> val tr = panchang.julianTransits.find { it.planetId == pid }; val pos = panchang.planetPositions.find { it.planetId == pid }; if (tr != null) TransitDetailCard(tr, localizer) else if (pos != null) PlanetPositionSimpleCard(pos) }
+                    item { Spacer(Modifier.height(24.dp)) }
+                }
+            }
         }
     }
 }
 
-enum class ReminderScreenType {
-    DASHBOARD,
-    DAILY_MUHURTAS,
-    PANCHANG_CHANGES,
-    VRATS_FESTIVALS,
-    CUSTOM
+@Composable
+fun TimeDisplaySmall(label: String, time: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(0.7f))
+        Text(time, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+    }
 }
 
 @Composable
-fun GregorianDetailsCard(
-    panchang: SthanikPanchang,
-    localizer: PanchangLocalizer,
-    timezoneId: String,
-    isTodaySelected: Boolean,
-    onSelectDate: () -> Unit,
-    onResetToday: () -> Unit
-) {
-    CardSection(
-        title = panchang.labels.gregorianDate,
-        actions = {
-            Row {
-                IconButton(onClick = onSelectDate) {
-                    Icon(Icons.Default.CalendarMonth, contentDescription = "Select Date", tint = MaterialTheme.colorScheme.primary)
-                }
-                if (!isTodaySelected) {
-                    IconButton(onClick = onResetToday) {
-                        Icon(Icons.Default.Today, contentDescription = "Reset to Today", tint = MaterialTheme.colorScheme.secondary)
-                    }
-                }
-            }
-        }
+fun TransitDetailCard(transit: PlanetTransit, localizer: PanchangLocalizer) {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        tonalElevation = 2.dp,
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            // Display Date
+        Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = formatFullDate(panchang.date),
+                    text = transit.planetName,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                if (isTodaySelected) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                        shape = MaterialTheme.shapes.small
-                    ) {
-                        Text(
-                            text = "TODAY",
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer
-                        )
-                    }
-                }
-            }
-
-            HorizontalDivider(thickness = 0.5.dp)
-
-            // Julian Date
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(text = "Julian Date", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(text = String.format(Locale.US, "%.5f", panchang.julianDate), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-            }
-            
-            HorizontalDivider(thickness = 0.5.dp)
-            
-            // Vara Transition
-            val prevVaraNum = if (panchang.vara.number == 1) 7 else panchang.vara.number - 1
-            val prevVaraName = localizer.getVaraName(prevVaraNum)
-            TransitionItem(
-                label = "Vara Transition",
-                from = prevVaraName,
-                to = panchang.vara.name,
-                at = formatTime(panchang.sunrise, timezoneId),
-                localizer = localizer
-            )
-            
-            // Tithi Transition
-            val nextTithiNum = (panchang.tithi.number % 30) + 1
-            val nextTithiName = localizer.getTithiName(nextTithiNum)
-            TransitionItem(
-                label = "Tithi Transition",
-                from = panchang.tithi.name,
-                to = nextTithiName,
-                at = panchang.tithi.endTimeLocal,
-                localizer = localizer
-            )
-
-            // Nakshatra Transition
-            val nextNakNum = (panchang.nakshatra.number % 27) + 1
-            val nextNakName = localizer.getNakshatraName(nextNakNum)
-            TransitionItem(
-                label = "Nakshatra Transition",
-                from = panchang.nakshatra.name,
-                to = nextNakName,
-                at = panchang.nakshatra.endTimeLocal,
-                localizer = localizer
-            )
-        }
-    }
-}
-
-@Composable
-fun TransitionItem(label: String, from: String, to: String, at: String, localizer: PanchangLocalizer) {
-    Column {
-        Text(text = label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(text = from, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-            Icon(Icons.Default.Today, null, modifier = Modifier.size(16.dp).padding(horizontal = 4.dp), tint = MaterialTheme.colorScheme.outline)
-            Text(text = to, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.weight(1f))
-            Surface(
-                color = MaterialTheme.colorScheme.tertiaryContainer,
-                shape = MaterialTheme.shapes.small
-            ) {
-                Text(
-                    text = localizer.formatNumber(at),
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onTertiaryContainer
                 )
+                Surface(
+                    color = MaterialTheme.colorScheme.tertiary,
+                    shape = MaterialTheme.shapes.small
+                ) {
+                    Text(
+                        text = localizer.formatNumber(transit.transitionTimeLocal),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onTertiary
+                    )
+                }
             }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "Transit: ${transit.fromRashi} -> ${transit.toRashi}",
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onTertiaryContainer
+            )
         }
     }
 }
 
-fun formatFullDate(timestamp: Long): String {
-    return Instant.ofEpochMilli(timestamp)
-        .atZone(ZoneId.systemDefault())
-        .format(DateTimeFormatter.ofPattern("EEE, dd MMM yyyy"))
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PanchangTopBar(appTitle: String, cityName: String, onMenuClick: () -> Unit) {
-    TopAppBar(
-        title = {
+fun PlanetPositionSimpleCard(pos: PlanetPosition) {
+    Surface(shape = MaterialTheme.shapes.large, tonalElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
+        Row(modifier = Modifier.padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column {
-                Text(
-                    text = appTitle,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.LocationOn,
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = cityName,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(pos.planetName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Text(pos.rashiName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
             }
-        },
-        navigationIcon = {
-            IconButton(onClick = onMenuClick) {
-                Icon(Icons.Default.Menu, contentDescription = "Menu")
-            }
+            Text("${pos.degrees}° ${pos.minutes}' ${pos.seconds}\"", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
         }
-    )
+    }
 }
 
 @Composable
-fun LocationSettingsDialog(
-    preferences: AppPreferences,
-    onUpdateManualLocation: (Boolean, Double, Double, String?) -> Unit,
-    onDismiss: () -> Unit
-) {
-    var manualEnabled by remember { mutableStateOf(preferences.manualLocationEnabled) }
-    var latText by remember { mutableStateOf(preferences.manualLatitude.toString()) }
-    var lonText by remember { mutableStateOf(preferences.manualLongitude.toString()) }
-    var cityText by remember { mutableStateOf(preferences.manualCityName ?: "") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Location Settings") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { manualEnabled = false }
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    RadioButton(selected = !manualEnabled, onClick = { manualEnabled = false })
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text("Current Location (GPS)")
-                        Text("Automatically detect location", style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { 
-                            if (preferences.isPremium) {
-                                manualEnabled = true
-                            }
-                        }
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    RadioButton(
-                        selected = manualEnabled, 
-                        onClick = { 
-                            if (preferences.isPremium) manualEnabled = true 
-                        },
-                        enabled = preferences.isPremium
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "Manual Location",
-                                color = if (preferences.isPremium) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                            )
-                            if (!preferences.isPremium) {
-                                Spacer(Modifier.width(8.dp))
-                                Icon(Icons.Default.Star, "Premium", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.secondary)
-                            }
-                        }
-                        Text("Set coordinates manually", style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-
-                if (manualEnabled && preferences.isPremium) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = cityText,
-                            onValueChange = { cityText = it },
-                            label = { Text("City Name") },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = latText,
-                                onValueChange = { latText = it },
-                                label = { Text("Latitude") },
-                                modifier = Modifier.weight(1f),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-                            )
-                            OutlinedTextField(
-                                value = lonText,
-                                onValueChange = { lonText = it },
-                                label = { Text("Longitude") },
-                                modifier = Modifier.weight(1f),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-                            )
-                        }
-                    }
-                } else if (!preferences.isPremium) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
-                        shape = MaterialTheme.shapes.small
-                    ) {
-                        Text(
-                            "Manual location selection is a Premium feature.",
-                            modifier = Modifier.padding(12.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                val lat = latText.toDoubleOrNull() ?: 0.0
-                val lon = lonText.toDoubleOrNull() ?: 0.0
-                onUpdateManualLocation(manualEnabled, lat, lon, cityText.ifBlank { null })
-                onDismiss()
-            }) {
-                Text("Save")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        }
-    )
-}
-
-@Composable
-fun LanguageSettingsDialog(
-    currentScript: LanguageScript,
-    onUpdate: (LanguageScript) -> Unit,
-    onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Language & Script") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                LanguageScript.entries.forEach { script ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable { onUpdate(script) }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(selected = currentScript == script, onClick = { onUpdate(script) })
-                        Spacer(Modifier.width(12.dp))
-                        Text(script.name.replace("_", " ").lowercase().capitalizeWords())
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }
-    )
-}
-
-@Composable
-fun CalculationSettingsDialog(
-    ayanamsaType: AyanamsaType,
-    lunarMonthSystem: LunarMonthSystem,
-    onUpdateAyanamsa: (AyanamsaType) -> Unit,
-    onUpdateLunarMonth: (LunarMonthSystem) -> Unit,
-    onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Calculation System") },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Text("Ayanamsa", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                AyanamsaType.entries.forEach { type ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable { onUpdateAyanamsa(type) }
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(selected = ayanamsaType == type, onClick = { onUpdateAyanamsa(type) })
-                        Spacer(Modifier.width(8.dp))
-                        Text(type.name.replace("_", " ").lowercase().capitalizeWords())
-                    }
-                }
-                
-                HorizontalDivider()
-                
-                Text("Lunar Month System", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                LunarMonthSystem.entries.forEach { system ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable { onUpdateLunarMonth(system) }
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(selected = lunarMonthSystem == system, onClick = { onUpdateLunarMonth(system) })
-                        Spacer(Modifier.width(8.dp))
-                        Text(system.name.lowercase().capitalizeWords())
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }
-    )
+fun EphemerisDetail(label: String, value: String) {
+    Column {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+        Text(value, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+    }
 }
 
 fun getCityName(context: Context, lat: Double, lon: Double, onResult: (String) -> Unit) {
     val geocoder = android.location.Geocoder(context, java.util.Locale.getDefault())
     try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            geocoder.getFromLocation(lat, lon, 1) { addresses ->
-                val city = addresses.firstOrNull()?.let { it.locality ?: it.subAdminArea } ?: "Unknown"
-                onResult(city)
-            }
+            geocoder.getFromLocation(lat, lon, 1) { addresses -> onResult(addresses.firstOrNull()?.let { it.locality ?: it.subAdminArea } ?: "Unknown") }
         } else {
-            // Legacy support
             @Suppress("DEPRECATION")
             val addresses = geocoder.getFromLocation(lat, lon, 1)
-            val city = addresses?.firstOrNull()?.let { it.locality ?: it.subAdminArea } ?: "Unknown"
-            onResult(city)
+            onResult(addresses?.firstOrNull()?.let { it.locality ?: it.subAdminArea } ?: "Unknown")
         }
-    } catch (e: Exception) {
-        onResult("Location Set")
-    }
+    } catch (e: Exception) { onResult("Location Set") }
 }
 
-fun String.capitalizeWords(): String = split(" ").joinToString(" ") { it.replaceFirstChar { char -> char.uppercase() } }
+fun String.capitalizeWords(): String = split(" ").joinToString(" ") { it.replaceFirstChar { it.uppercase() } }
 
-private fun hasLocationPermission(context: Context): Boolean {
-    return ContextCompat.checkSelfPermission(
-        context,
-        Manifest.permission.ACCESS_FINE_LOCATION
-    ) == PackageManager.PERMISSION_GRANTED || ContextCompat.checkSelfPermission(
-        context,
-        Manifest.permission.ACCESS_COARSE_LOCATION
-    ) == PackageManager.PERMISSION_GRANTED
-}
+private fun hasLocationPermission(context: Context): Boolean = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED || ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-@Composable
-fun PanchangDisplay(panchang: SthanikPanchang, timezoneId: String, localizer: PanchangLocalizer) {
-    val labels = panchang.labels
+fun formatTime(timestamp: Long, timezoneId: String): String = Instant.ofEpochMilli(timestamp).atZone(ZoneId.of(timezoneId)).format(DateTimeFormatter.ofPattern("HH:mm"))
 
-    // 1. Summary Card (Primary context)
-    Surface(
-        color = MaterialTheme.colorScheme.primaryContainer,
-        shape = MaterialTheme.shapes.extraLarge,
-        tonalElevation = 2.dp,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = "${labels.shaka} ${localizer.formatNumber(panchang.shakaSamvat)} • ${panchang.samvatsara} ${labels.samvatsara}",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = "${panchang.vara.name}, ${panchang.lunarMonth}",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-                textAlign = TextAlign.Center
-            )
-            Text(
-                text = "${panchang.paksha} ${panchang.tithi.name}",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                textAlign = TextAlign.Center
-            )
-            
-            Spacer(modifier = Modifier.height(16.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.1f))
-            Spacer(modifier = Modifier.height(16.dp))
-            
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                SummaryInfoItem(labels.sunRashi, panchang.sunRashi, true)
-                SummaryInfoItem(labels.moonRashi, panchang.moonRashi, true)
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                SummaryInfoItem(labels.ayana, panchang.ayana, true)
-                SummaryInfoItem(labels.ritu, panchang.ritu, true)
-            }
-        }
-    }
-
-    // 2. Tithi Card
-    PanchangElementCard(
-        element = panchang.tithi, 
-        label = "${labels.tithi} (${panchang.paksha})",
-        endsAtLabel = labels.endsAt,
-        localizer = localizer
-    )
-
-    // 3. Day Info Card (Sunrise/Sunset, Moonrise/Moonset, Kala)
-    CardSection(title = labels.kalaCalculation) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            val varaStart = panchang.sunrise
-            val varaEnd = panchang.vara.endTimeUtc
-
-            val celestialEvents = mutableListOf<Pair<String, Long>>()
-            celestialEvents.add(labels.sunrise to panchang.sunrise)
-            celestialEvents.add(labels.sunset to panchang.sunset)
-            
-            panchang.moonrise?.let { 
-                if (it >= varaStart && it < varaEnd) {
-                    celestialEvents.add(labels.moonrise to it)
-                }
-            }
-            panchang.moonset?.let { 
-                if (it >= varaStart && it < varaEnd) {
-                    celestialEvents.add(labels.moonset to it)
-                }
-            }
-            
-            panchang.sankranti?.let {
-                celestialEvents.add(it.name to unixTimestampOfLocalTime(it.startTimeLocal, panchang.date, timezoneId))
-            }
-            
-            val sortedEvents = celestialEvents.sortedBy { it.second }
-            
-            sortedEvents.chunked(2).forEach { rowEvents ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    rowEvents.forEach { (label, time) ->
-                        TimeDisplay(label = label, time = localizer.formatNumber(formatTime(time, timezoneId)))
-                    }
-                    if (rowEvents.size == 1) {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-                }
-            }
-
-            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), thickness = 0.5.dp)
-
-            // Abhijit Muhurta
-            panchang.abhijitMuhurta?.let {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = labels.abhijitMuhurta,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
-                    Text(
-                        text = "${localizer.formatNumber(it.startTimeLocal)} - ${localizer.formatNumber(it.endTimeLocal)}",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), thickness = 0.5.dp)
-            }
-
-            // Kala info
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                panchang.rahuKaalam?.let { 
-                    KalaRow(labels.rahuKaalam, localizer.formatNumber(it.startTimeLocal), localizer.formatNumber(it.endTimeLocal))
-                }
-                panchang.yamaganda?.let { 
-                    KalaRow(labels.yamaganda, localizer.formatNumber(it.startTimeLocal), localizer.formatNumber(it.endTimeLocal))
-                }
-                panchang.gulikaKaalam?.let { 
-                    KalaRow(labels.gulikaKaalam, localizer.formatNumber(it.startTimeLocal), localizer.formatNumber(it.endTimeLocal))
-                }
-            }
-        }
-    }
-
-    // 4. Other Elements
-    PanchangElementCard(
-        element = panchang.nakshatra, 
-        label = labels.nakshatra,
-        endsAtLabel = labels.endsAt,
-        localizer = localizer
-    )
-    PanchangElementCard(
-        element = panchang.yoga, 
-        label = labels.yoga,
-        endsAtLabel = labels.endsAt,
-        localizer = localizer
-    )
-    PanchangElementCard(
-        element = panchang.karana, 
-        label = labels.karana,
-        endsAtLabel = labels.endsAt,
-        localizer = localizer
-    )
-    
-    // 5. Current Muhurta
-    val currentTime = System.currentTimeMillis()
-    val currentMuhurta = panchang.muhurtas.find { currentTime >= it.startTimeUtc && currentTime < it.endTimeUtc }
-    currentMuhurta?.let {
-        CardSection(title = labels.currentMuhurta) {
-            Column {
-                Text(
-                    text = it.name,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.secondary
-                )
-                Text(
-                    text = "${localizer.formatNumber(it.startTimeLocal)} - ${localizer.formatNumber(it.endTimeLocal)}",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                
-                val progress = (currentTime - it.startTimeUtc).toFloat() / (it.endTimeUtc - it.startTimeUtc).toFloat()
-                Spacer(modifier = Modifier.height(8.dp))
-                LinearProgressIndicator(
-                    progress = { progress.coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().height(8.dp),
-                    strokeCap = StrokeCap.Round
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun SummaryInfoItem(label: String, value: String, onPrimary: Boolean = false) {
-    Column {
-        Text(
-            text = label, 
-            style = MaterialTheme.typography.labelSmall, 
-            color = if (onPrimary) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.6f) 
-                    else MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            text = value, 
-            style = MaterialTheme.typography.bodyMedium, 
-            fontWeight = FontWeight.Bold,
-            color = if (onPrimary) MaterialTheme.colorScheme.onPrimaryContainer 
-                    else MaterialTheme.colorScheme.onSurface
-        )
-    }
+fun unixTimestampOfLocalTime(timeStr: String, baseDate: Long, timezoneId: String): Long {
+    return try {
+        val zone = ZoneId.of(timezoneId)
+        val base = Instant.ofEpochMilli(baseDate).atZone(zone).toLocalDate()
+        val time = java.time.LocalTime.parse(timeStr, DateTimeFormatter.ofPattern("HH:mm"))
+        base.atTime(time).atZone(zone).toInstant().toEpochMilli()
+    } catch (e: Exception) { baseDate }
 }
 
 @Composable
 fun KalaRow(label: String, start: String, end: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(text = label, style = MaterialTheme.typography.bodyMedium)
-        Text(text = "$start - $end", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+        Text("$start - $end", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(0.8f))
     }
 }
 
 @Composable
-fun CardSection(
-    title: String,
-    actions: @Composable () -> Unit = {},
-    content: @Composable () -> Unit
-) {
-    Surface(
-        shape = MaterialTheme.shapes.extraLarge,
-        tonalElevation = 1.dp,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.primary
-                )
+fun CardSection(title: String, actions: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
+    Surface(shape = RoundedCornerShape(28.dp), tonalElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
                 actions()
             }
             Spacer(modifier = Modifier.height(16.dp))
@@ -1574,120 +1225,34 @@ fun CardSection(
 }
 
 @Composable
-fun PanchangElementCard(
-    element: PanchangElement,
-    label: String,
-    endsAtLabel: String,
-    localizer: PanchangLocalizer
-) {
-    Surface(
-        shape = MaterialTheme.shapes.extraLarge,
-        tonalElevation = 1.dp,
-        modifier = Modifier.fillMaxWidth()
+fun TransitRow(transit: PlanetTransit, localizer: PanchangLocalizer) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp)
+        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Text(transit.planetName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(8.dp))
+            Text("${transit.fromRashi} -> ${transit.toRashi}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+        }
+        Surface(
+            color = MaterialTheme.colorScheme.primary.copy(0.1f),
+            shape = RoundedCornerShape(8.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = element.name,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = MaterialTheme.shapes.medium
-                ) {
-                    Text(
-                        text = "#${localizer.formatNumber(element.number)}",
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                }
-            }
-            
-            Spacer(modifier = Modifier.height(12.dp))
-            
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = endsAtLabel.replace("%s", localizer.formatNumber(element.endTimeLocal)),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                
-                Text(
-                    text = "${(element.progress * 100).toInt()}%",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.outline
-                )
-            }
-            
-            Spacer(modifier = Modifier.height(8.dp))
-            LinearProgressIndicator(
-                progress = { element.progress.toFloat().coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth().height(8.dp),
-                strokeCap = StrokeCap.Round,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            Text(
+                text = localizer.formatNumber(transit.transitionTimeLocal),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
             )
         }
     }
 }
 
-@Composable
-fun TimeDisplay(label: String, time: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            text = time,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold
-        )
-    }
-}
-
-fun formatTime(timestamp: Long, timezoneId: String): String {
-    val formatter = DateTimeFormatter.ofPattern("HH:mm")
+fun formatFullDate(timestamp: Long, timezoneId: String): String {
     return Instant.ofEpochMilli(timestamp)
         .atZone(ZoneId.of(timezoneId))
-        .format(formatter)
-}
-
-fun unixTimestampOfLocalTime(timeStr: String, baseDate: Long, timezoneId: String): Long {
-    // Helper to get rough timestamp for sorting in UI
-    try {
-        val zone = ZoneId.of(timezoneId)
-        val base = Instant.ofEpochMilli(baseDate).atZone(zone).toLocalDate()
-        val formatter = DateTimeFormatter.ofPattern("HH:mm")
-        val time = java.time.LocalTime.parse(timeStr, formatter)
-        return base.atTime(time).atZone(zone).toInstant().toEpochMilli()
-    } catch (e: Exception) {
-        return baseDate
-    }
+        .format(DateTimeFormatter.ofPattern("EEE, dd MMM yyyy"))
 }

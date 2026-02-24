@@ -2,6 +2,7 @@ package com.example.sthanik_panchang.localization.implementations
 
 import com.example.sthanik_panchang.model.UiLabels
 import com.example.sthanik_panchang.localization.PanchangLocalizer
+import swisseph.SweConst
 
 open class DefaultLocalizer : PanchangLocalizer {
     override val labels: UiLabels = UiLabels(
@@ -29,6 +30,7 @@ open class DefaultLocalizer : PanchangLocalizer {
         lunarInfo = "Candra Vivarana",
         currentMuhurta = "Vartamana Muhurta",
         shaka = "Shaka",
+        vikram = "Vikram",
         samvatsara = "Samvatsara",
         endsAt = "Samapti: %s",
         adhika = "Adhika"
@@ -67,12 +69,12 @@ open class DefaultLocalizer : PanchangLocalizer {
     protected val ritus = listOf("Vasanta", "Grishma", "Varsha", "Sharad", "Hemanta", "Shishira")
 
     protected val samvatsaras = listOf(
-        "Prabhava", "Vibhava", "Shukla", "Pramoda", "Prajapati", "Angira", "Shrimukha", "Bhava", "Yuva", "Dhata",
-        "Ishwara", "Bahudhanya", "Pramathi", "Vikrama", "Vrusha", "Chitrabhanu", "Swabhanu", "Tarana", "Parthiva", "Vyaya",
-        "Sarvajit", "Sarvadhari", "Virodhi", "Vikruti", "Khara", "Nandana", "Vijaya", "Jaya", "Manmatha", "Durmukha",
-        "Hemalambi", "Vilambi", "Vikari", "Sharvari", "Plava", "Shubhakrut", "Shobhakrut", "Krodhi", "Viswavasu", "Parabhava",
-        "Plavanga", "Kilaka", "Saumya", "Sadharana", "Virodhakrut", "Paridhavi", "Pramadicha", "Anala", "Rakshasa", "Anala",
-        "Pingala", "Kalayukta", "Siddharth", "Raudra", "Durmati", "Dundubhi", "Rudhirodgari", "Raktakshi", "Krodhana", "Akshaya"
+        "Prabhava", "Vibhava", "Shukla", "Pramoda", "Prajapati", "Angira", "Shrimukha", "Bhava", "Yuva", "Dhatri",
+        "Ishvara", "Bahudanya", "Pramathi", "Vikrama", "Vrisha", "Chitrabhanu", "Subhanu", "Tarana", "Parthiva", "Vyaya",
+        "Sarvajit", "Sarvadhari", "Virodhi", "Vikriti", "Khara", "Nandana", "Vijaya", "Jaya", "Manmatha", "Durmukha",
+        "Hemalamba", "Vilamba", "Vikari", "Sharvari", "Plava", "Shubhakrit", "Shobhakrit", "Krodhi", "Vishvavasu", "Parabhava",
+        "Plavanga", "Kilaka", "Saumya", "Sadharana", "Virodhakrit", "Paridhavi", "Pramadicha", "Ananda", "Rakshasa", "Nala",
+        "Pingala", "Kalayukta", "Siddharthi", "Raudri", "Durmati", "Dundubhi", "Rudhirodgari", "Raktakshi", "Krodhana", "Akshaya"
     )
 
     protected val muhurtas = listOf(
@@ -109,6 +111,21 @@ open class DefaultLocalizer : PanchangLocalizer {
     override fun getPakshaName(tithiNumber: Int): String = if (tithiNumber <= 15) "Shukla" else "Krishna"
     override fun getSamvatsaraName(index: Int): String = samvatsaras.getOrElse(index % 60) { "Samvatsara $index" }
     override fun getMuhurtaName(number: Int): String = muhurtas.getOrElse(number - 1) { "Muhurta $number" }
+    
+    override fun getPlanetName(planetId: Int): String {
+        return when (planetId) {
+            SweConst.SE_SUN -> "Surya"
+            SweConst.SE_MOON -> "Candra"
+            SweConst.SE_MARS -> "Mangala"
+            SweConst.SE_MERCURY -> "Budha"
+            SweConst.SE_JUPITER -> "Guru"
+            SweConst.SE_VENUS -> "Shukra"
+            SweConst.SE_SATURN -> "Shani"
+            SweConst.SE_TRUE_NODE -> "Rahu"
+            100 -> "Ketu"
+            else -> "Planet $planetId"
+        }
+    }
 
     override fun formatNumber(number: Any): String = number.toString()
 
