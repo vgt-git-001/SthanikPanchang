@@ -30,6 +30,9 @@ class PreferencesManager(private val context: Context) {
         val MANUAL_LATITUDE = doublePreferencesKey("manual_latitude")
         val MANUAL_LONGITUDE = doublePreferencesKey("manual_longitude")
         val MANUAL_CITY_NAME = stringPreferencesKey("manual_city_name")
+        val SAVED_LOCATIONS_JSON = stringPreferencesKey("saved_locations_json")
+        val SELECTED_LOCATION_ID = stringPreferencesKey("selected_location_id")
+        val HOME_LOCATION_ID = stringPreferencesKey("home_location_id")
         val HOME_CARD_ORDER = stringPreferencesKey("home_card_order")
     }
 
@@ -100,6 +103,19 @@ class PreferencesManager(private val context: Context) {
             val manualLongitude = preferences[PreferencesKeys.MANUAL_LONGITUDE] ?: 0.0
             val manualCityName = preferences[PreferencesKeys.MANUAL_CITY_NAME]
 
+            val savedLocsJson = preferences[PreferencesKeys.SAVED_LOCATIONS_JSON]
+            val savedLocations = try {
+                if (savedLocsJson != null) {
+                    Json.decodeFromString<List<LocationData>>(savedLocsJson)
+                } else {
+                    emptyList()
+                }
+            } catch (e: Exception) {
+                emptyList()
+            }
+            val selectedLocationId = preferences[PreferencesKeys.SELECTED_LOCATION_ID] ?: "current"
+            val homeLocationId = preferences[PreferencesKeys.HOME_LOCATION_ID] ?: "current"
+
             val orderJson = preferences[PreferencesKeys.HOME_CARD_ORDER]
             val homeCardOrder = try {
                 if (orderJson != null) {
@@ -107,10 +123,13 @@ class PreferencesManager(private val context: Context) {
                 } else {
                     listOf(
                         PanchangCardId.VARA_SUMMARY,
+                        PanchangCardId.VEDIC_CLOCK,
                         PanchangCardId.TITHI,
                         PanchangCardId.NAKSHATRA,
                         PanchangCardId.YOGA,
                         PanchangCardId.KARANA,
+                        PanchangCardId.PRAHARA,
+                        PanchangCardId.ALERT_HEALTH,
                         PanchangCardId.MUHURTA,
                         PanchangCardId.SANDHYA_TIMES,
                         PanchangCardId.WESTERN_CALENDAR
@@ -119,10 +138,13 @@ class PreferencesManager(private val context: Context) {
             } catch (e: Exception) {
                 listOf(
                     PanchangCardId.VARA_SUMMARY,
+                    PanchangCardId.VEDIC_CLOCK,
                     PanchangCardId.TITHI,
                     PanchangCardId.NAKSHATRA,
                     PanchangCardId.YOGA,
                     PanchangCardId.KARANA,
+                    PanchangCardId.PRAHARA,
+                    PanchangCardId.ALERT_HEALTH,
                     PanchangCardId.MUHURTA,
                     PanchangCardId.SANDHYA_TIMES,
                     PanchangCardId.WESTERN_CALENDAR
@@ -142,6 +164,9 @@ class PreferencesManager(private val context: Context) {
                 manualLatitude = manualLatitude,
                 manualLongitude = manualLongitude,
                 manualCityName = manualCityName,
+                savedLocations = savedLocations,
+                selectedLocationId = selectedLocationId,
+                homeLocationId = homeLocationId,
                 homeCardOrder = homeCardOrder
             )
         }
@@ -260,6 +285,97 @@ class PreferencesManager(private val context: Context) {
                 preferences.remove(PreferencesKeys.MANUAL_CITY_NAME)
             }
         }
+    }
+
+    suspend fun saveLocation(location: LocationData) {
+        context.dataStore.edit { preferences ->
+            val currentJson = preferences[PreferencesKeys.SAVED_LOCATIONS_JSON]
+            val currentList = try {
+                if (currentJson != null) {
+                    Json.decodeFromString<List<LocationData>>(currentJson).toMutableList()
+                } else {
+                    mutableListOf()
+                }
+            } catch (e: Exception) {
+                mutableListOf()
+            }
+            
+            if (currentList.none { it.name == location.name }) {
+                currentList.add(location)
+                preferences[PreferencesKeys.SAVED_LOCATIONS_JSON] = Json.encodeToString(currentList)
+            }
+        }
+    }
+
+    suspend fun deleteLocation(locationName: String) {
+        context.dataStore.edit { preferences ->
+            val currentJson = preferences[PreferencesKeys.SAVED_LOCATIONS_JSON]
+            val currentList = try {
+                if (currentJson != null) {
+                    Json.decodeFromString<List<LocationData>>(currentJson).toMutableList()
+                } else {
+                    mutableListOf()
+                }
+            } catch (e: Exception) {
+                mutableListOf()
+            }
+            
+            currentList.removeAll { it.name == locationName }
+            preferences[PreferencesKeys.SAVED_LOCATIONS_JSON] = Json.encodeToString(currentList)
+            
+            if (preferences[PreferencesKeys.SELECTED_LOCATION_ID] == locationName) {
+                preferences[PreferencesKeys.SELECTED_LOCATION_ID] = "current"
+                preferences[PreferencesKeys.MANUAL_LOCATION_ENABLED] = false
+            }
+            if (preferences[PreferencesKeys.HOME_LOCATION_ID] == locationName) {
+                preferences[PreferencesKeys.HOME_LOCATION_ID] = "current"
+                scheduleNotificationSync()
+            }
+        }
+    }
+
+    suspend fun selectLocation(locationId: String) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.SELECTED_LOCATION_ID] = locationId
+            if (locationId == "current") {
+                preferences[PreferencesKeys.MANUAL_LOCATION_ENABLED] = false
+            } else {
+                val currentJson = preferences[PreferencesKeys.SAVED_LOCATIONS_JSON]
+                val currentList = try {
+                    if (currentJson != null) {
+                        Json.decodeFromString<List<LocationData>>(currentJson)
+                    } else {
+                        emptyList()
+                    }
+                } catch (e: Exception) {
+                    emptyList()
+                }
+                
+                val loc = currentList.find { it.name == locationId }
+                if (loc != null) {
+                    preferences[PreferencesKeys.MANUAL_LOCATION_ENABLED] = true
+                    preferences[PreferencesKeys.MANUAL_LATITUDE] = loc.latitude
+                    preferences[PreferencesKeys.MANUAL_LONGITUDE] = loc.longitude
+                    preferences[PreferencesKeys.MANUAL_CITY_NAME] = loc.name ?: locationId
+                }
+            }
+        }
+    }
+
+    suspend fun setHomeLocation(locationId: String) {
+        context.dataStore.edit { preferences ->
+            val previousHomeLocationId = preferences[PreferencesKeys.HOME_LOCATION_ID] ?: "current"
+            if (previousHomeLocationId != locationId) {
+                preferences[PreferencesKeys.HOME_LOCATION_ID] = locationId
+                scheduleNotificationSync()
+            }
+        }
+    }
+
+    private fun scheduleNotificationSync() {
+        // Implementation Detail: Use WorkManager to recalculate all 
+        // sunrise-based alarms in the background without blocking the UI.
+        com.example.sthanik_panchang.worker.DailyPanchangWorker.enqueue(context)
     }
 
     suspend fun updateHomeCardOrder(order: List<PanchangCardId>) {

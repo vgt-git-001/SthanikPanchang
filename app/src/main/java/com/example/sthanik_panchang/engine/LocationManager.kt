@@ -15,7 +15,6 @@ import com.google.android.gms.location.Priority
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
 import java.util.TimeZone
 
 class LocationManager(
@@ -39,74 +38,45 @@ class LocationManager(
         onError: (Exception) -> Unit
     ) {
         if (!isLocationEnabled()) {
-            onError(Exception("Location services are disabled. Please enable GPS/Location in settings."))
+            onError(Exception("Location services are disabled. Please enable GPS in settings."))
             return
         }
 
-        scope.launch(Dispatchers.IO) {
-            try {
-                val location = fusedLocationClient.lastLocation.await()
+        val locationRequest = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 5000)
+            .setMaxUpdates(1)
+            .build()
+
+        fusedLocationClient.requestLocationUpdates(locationRequest, object : LocationCallback() {
+            override fun onLocationResult(result: LocationResult) {
+                val location = result.lastLocation
                 if (location != null) {
                     val timezoneId = getTimezoneId(location.latitude, location.longitude)
-                    val locationData = LocationData(
+                    onSuccess(LocationData(
                         latitude = location.latitude,
                         longitude = location.longitude,
                         altitude = location.altitude,
                         timezoneId = timezoneId
-                    )
-                    onSuccess(locationData)
+                    ))
                 } else {
-                    requestSingleLocationUpdate(onSuccess, onError)
-                }
-            } catch (e: Exception) {
-                Log.e("LocationManager", "Error getting location: ${e.message}")
-                onError(e)
-            }
-        }
-    }
-
-    @SuppressLint("MissingPermission")
-    private fun requestSingleLocationUpdate(
-        onSuccess: (LocationData) -> Unit,
-        onError: (Exception) -> Unit
-    ) {
-        val locationRequest = LocationRequest.Builder(
-            Priority.PRIORITY_HIGH_ACCURACY,
-            10000 // 10 seconds
-        ).build()
-
-        locationCallback = object : LocationCallback() {
-            override fun onLocationResult(locationResult: LocationResult) {
-                val location = locationResult.lastLocation
-                if (location != null) {
-                    fusedLocationClient.removeLocationUpdates(this)
-                    val timezoneId = getTimezoneId(location.latitude, location.longitude)
-                    val locationData = LocationData(
-                        latitude = location.latitude,
-                        longitude = location.longitude,
-                        altitude = location.altitude,
-                        timezoneId = timezoneId
-                    )
-                    onSuccess(locationData)
-                } else {
-                    onError(Exception("Could not retrieve location update. Ensure location is enabled."))
+                    onError(Exception("Could not retrieve current location update."))
                 }
             }
-        }
-
-        locationCallback?.let { callback ->
-            fusedLocationClient.requestLocationUpdates(
-                locationRequest,
-                callback,
-                Looper.getMainLooper()
-            ).addOnFailureListener { e ->
-                onError(e)
-            }
-        }
+        }, Looper.getMainLooper()).addOnFailureListener { onError(it) }
     }
 
-    private fun getTimezoneId(latitude: Double, longitude: Double): String {
-        return TimeZone.getDefault().id
+    /**
+     * Fast offline mapping for Timezone.
+     * Heuristic: If inside India bounding box, use Asia/Kolkata.
+     * Fallback: System Default (safe for current location).
+     */
+    fun getTimezoneId(latitude: Double, longitude: Double): String {
+        // India bounding box (approximate)
+        val isIndia = latitude in 8.0..37.0 && longitude in 68.0..97.0
+        if (isIndia) return "Asia/Kolkata"
+
+        // For international locations, use system default or UTC
+        val defaultId = TimeZone.getDefault().id
+        return if (defaultId.contains("/")) defaultId else "UTC"
     }
 
     fun stopLocationUpdates() {

@@ -11,8 +11,9 @@ import java.util.concurrent.TimeUnit
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
-            Log.d("BootReceiver", "Device rebooted, ensuring daily panchang worker is scheduled")
+        val action = intent.action
+        if (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_LOCKED_BOOT_COMPLETED) {
+            Log.d("BootReceiver", "Device rebooted ($action), ensuring daily panchang worker is scheduled")
             // Re-schedule the daily worker that will then schedule the AlarmManager alarms
             scheduleDailyWorker(context)
         }

@@ -12,6 +12,7 @@ import com.example.sthanik_panchang.model.SthanikPanchang
 import com.example.sthanik_panchang.model.TimeWindow
 import com.example.sthanik_panchang.model.VedicTime
 import com.example.sthanik_panchang.model.YearSystem
+import com.example.sthanik_panchang.model.Prahara
 import swisseph.SwissEph
 import swisseph.SweConst
 import swisseph.DblObj
@@ -26,7 +27,7 @@ import kotlin.math.floor
 class PanchangCalculator(private val swe: SwissEph) {
 
     fun calculate(timestamp: Long, location: LocationData, prefs: AppPreferences, localizer: PanchangLocalizer): SthanikPanchang {
-        val zoneId = ZoneId.of(location.timezoneId)
+        val zoneId = ZoneId.of(location.timezoneId ?: "Asia/Kolkata")
         val jd = unixTimestampToJd(timestamp)
 
         // Delta T and GMST
@@ -44,6 +45,10 @@ class PanchangCalculator(private val swe: SwissEph) {
         
         val moonriseJd = calculateMoonriseMoonset(sunriseJd, location, SweConst.SE_CALC_RISE)
         val moonsetJd = calculateMoonriseMoonset(sunriseJd, location, SweConst.SE_CALC_SET)
+
+        // Madhyahna and Madhyaratri
+        val madhyahnaJd = (sunriseJd + sunsetJd) / 2.0
+        val madhyaratriJd = (sunsetJd + nextSunriseJd) / 2.0
 
         // Sandhya Times (Twilight)
         val nauticalDawnJd = calculateTwilight(sunriseJd - 0.1, location, SweConst.SE_CALC_RISE, SweConst.SE_BIT_NAUTIC_TWILIGHT)
@@ -104,6 +109,7 @@ class PanchangCalculator(private val swe: SwissEph) {
         val dayOfWeek = calendar.get(java.util.Calendar.DAY_OF_WEEK)
         val kalaPeriods = calculateKalaPeriods(sunriseJd, sunsetJd, dayOfWeek, zoneId, localizer)
         val muhurtas = calculateMuhurtas(sunriseJd, sunsetJd, nextSunriseJd, timestamp, zoneId, localizer)
+        val praharas = calculatePraharas(sunriseJd, sunsetJd, nextSunriseJd, timestamp, zoneId, localizer)
         
         val abhijitStartJd = sunriseJd + (sunsetJd - sunriseJd) * (7.0 / 15.0)
         val abhijitEndJd = sunriseJd + (sunsetJd - sunriseJd) * (8.0 / 15.0)
@@ -155,6 +161,8 @@ class PanchangCalculator(private val swe: SwissEph) {
             deltaT = deltaT,
             sunrise = jdToUnixTimestamp(sunriseJd),
             sunset = jdToUnixTimestamp(sunsetJd),
+            madhyahna = jdToUnixTimestamp(madhyahnaJd),
+            madhyaratri = jdToUnixTimestamp(madhyaratriJd),
             moonrise = moonriseJd?.let { jdToUnixTimestamp(it) },
             moonset = moonsetJd?.let { jdToUnixTimestamp(it) },
             tithi = tithi.copy(endTimeLocal = formatLocalTime(tithi.endTimeUtc, zoneId)),
@@ -179,6 +187,8 @@ class PanchangCalculator(private val swe: SwissEph) {
             sunRashi = localizer.getRashiName(floor((sunPos[0] + 360.0) % 360.0 / 30.0).toInt() + 1),
             moonRashi = localizer.getRashiName(floor((moonPos[0] + 360.0) % 360.0 / 30.0).toInt() + 1),
             muhurtas = muhurtas,
+            praharas = praharas,
+            currentPrahara = praharas.find { it.isCurrent },
             abhijitMuhurta = abhijitMuhurta,
             rahuKaalam = kalaPeriods["Rahu"],
             yamaganda = kalaPeriods["Yama"],
@@ -282,6 +292,20 @@ class PanchangCalculator(private val swe: SwissEph) {
             ))
         }
         return muhurtas
+    }
+
+    private fun calculatePraharas(sunriseJd: Double, sunsetJd: Double, nextSunriseJd: Double, currentUtcTimestamp: Long, zoneId: ZoneId, localizer: PanchangLocalizer): List<Prahara> {
+        val dDur = (sunsetJd - sunriseJd) / 4.0
+        val nDur = (nextSunriseJd - sunsetJd) / 4.0
+        val list = mutableListOf<Prahara>()
+        for (i in 1..8) {
+            val start = if (i <= 4) sunriseJd + (i - 1) * dDur else sunsetJd + (i - 5) * nDur
+            val end = if (i <= 4) sunriseJd + i * dDur else sunsetJd + (i - 4) * nDur
+            val sMs = jdToUnixTimestamp(start); val eMs = jdToUnixTimestamp(end)
+            val progress = if (currentUtcTimestamp in sMs until eMs) (currentUtcTimestamp - sMs).toDouble() / (eMs - sMs).toDouble() else if (currentUtcTimestamp >= eMs) 1.0 else 0.0
+            list.add(Prahara(i, localizer.getPraharaName(i), sMs, eMs, formatLocalTime(sMs, zoneId), formatLocalTime(eMs, zoneId), progress, currentUtcTimestamp in sMs until eMs))
+        }
+        return list
     }
 
     private fun calculateSunriseSunset(jd: Double, loc: LocationData, event: Int): Double {

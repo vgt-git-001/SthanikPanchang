@@ -47,6 +47,8 @@ class JsonLocalizer(private val data: LanguageData) : PanchangLocalizer {
     override fun getSamvatsaraName(index: Int): String = data.samvatsaras.getOrElse(index % 60) { "Samvatsara $index" }
     
     override fun getMuhurtaName(number: Int): String = data.muhurtas.getOrElse(number - 1) { "Muhurta $number" }
+    
+    override fun getPraharaName(number: Int): String = data.praharas.getOrElse(number - 1) { "Prahara $number" }
 
     override fun getPlanetName(planetId: Int): String {
         val key = when (planetId) {

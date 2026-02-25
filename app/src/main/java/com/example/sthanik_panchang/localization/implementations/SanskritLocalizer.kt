@@ -29,6 +29,7 @@ class SanskritLocalizer(val useDevanagari: Boolean = true) : DefaultLocalizer() 
             kalaCalculation = "काल गणना",
             lunarInfo = "चान्द्र विवरण",
             currentMuhurta = "वर्तमान मुहूर्त",
+            currentPrahara = "वर्तमान प्रहर",
             shaka = "शक",
             samvatsara = "संवत्सर",
             endsAt = "समाप्ति: %s",
@@ -83,6 +84,11 @@ class SanskritLocalizer(val useDevanagari: Boolean = true) : DefaultLocalizer() 
         "यम", "अग्नि", "विधातृ", "कण्ड", "अदिति", "जीव", "विष्णु", "युमिगद्युति", "त्वाष्ट्र", "समिद्र"
     )
 
+    private val praharasDev = listOf(
+        "प्रातः", "संगव", "मध्याह्न", "अपराह्न",
+        "प्रदोष", "निशीथ", "त्रियामा", "उषः"
+    )
+
     private val planetsDev = mapOf(
         SweConst.SE_SUN to "सूर्य",
         SweConst.SE_MOON to "चन्द्र",
@@ -127,6 +133,7 @@ class SanskritLocalizer(val useDevanagari: Boolean = true) : DefaultLocalizer() 
     override fun getPakshaName(tithiNumber: Int): String = if (useDevanagari) (if (tithiNumber <= 15) "शुक्ल" else "कृष्ण") else super.getPakshaName(tithiNumber)
     override fun getSamvatsaraName(index: Int): String = if (useDevanagari) samvatsarasDev.getOrElse(index % 60) { super.getSamvatsaraName(index) } else super.getSamvatsaraName(index)
     override fun getMuhurtaName(number: Int): String = if (useDevanagari) muhurtasDev.getOrElse(number - 1) { super.getMuhurtaName(number) } else super.getMuhurtaName(number)
+    override fun getPraharaName(number: Int): String = if (useDevanagari) praharasDev.getOrElse(number - 1) { super.getPraharaName(number) } else super.getPraharaName(number)
     
     override fun getPlanetName(planetId: Int): String = if (useDevanagari) planetsDev[planetId] ?: super.getPlanetName(planetId) else super.getPlanetName(planetId)
 

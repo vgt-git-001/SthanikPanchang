@@ -11,6 +11,8 @@ open class DefaultLocalizer : PanchangLocalizer {
         sunset = "Suryasta",
         moonrise = "Candrodaya",
         moonset = "Candrasta",
+        dinamana = "Dinamāna",
+        ratrimana = "Rātrimāna",
         tithi = "Tithi",
         nakshatra = "Naksatra",
         yoga = "Yoga",
@@ -29,6 +31,7 @@ open class DefaultLocalizer : PanchangLocalizer {
         kalaCalculation = "Kala Ganana",
         lunarInfo = "Candra Vivarana",
         currentMuhurta = "Vartamana Muhurta",
+        currentPrahara = "Vartamana Prahara",
         shaka = "Shaka",
         vikram = "Vikram",
         samvatsara = "Samvatsara",
@@ -83,6 +86,11 @@ open class DefaultLocalizer : PanchangLocalizer {
         "Yama", "Agni", "Vidhatri", "Kanda", "Aditi", "Jiva", "Vishnu", "Yumigadyuti", "Thyasti", "Samidra"
     )
 
+    protected val praharas = listOf(
+        "Pratah", "Sangava", "Madhyahna", "Aparahna",
+        "Pradosha", "Nishitha", "Triyama", "Usha"
+    )
+
     override fun getTithiName(number: Int): String = tithis.getOrElse(number - 1) { "Tithi $number" }
     override fun getNakshatraName(number: Int): String = nakshatras.getOrElse(number - 1) { "Naksatra $number" }
     override fun getYogaName(number: Int): String = yogas.getOrElse(number - 1) { "Yoga $number" }
@@ -111,6 +119,7 @@ open class DefaultLocalizer : PanchangLocalizer {
     override fun getPakshaName(tithiNumber: Int): String = if (tithiNumber <= 15) "Shukla" else "Krishna"
     override fun getSamvatsaraName(index: Int): String = samvatsaras.getOrElse(index % 60) { "Samvatsara $index" }
     override fun getMuhurtaName(number: Int): String = muhurtas.getOrElse(number - 1) { "Muhurta $number" }
+    override fun getPraharaName(number: Int): String = praharas.getOrElse(number - 1) { "Prahara $number" }
     
     override fun getPlanetName(planetId: Int): String {
         return when (planetId) {

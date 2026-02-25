@@ -10,7 +10,8 @@ data class LocationData(
     val latitude: Double,
     val longitude: Double,
     val altitude: Double = 0.0,
-    val timezoneId: String = "Asia/Kolkata"
+    val timezoneId: String? = null,
+    val name: String? = null
 ) : Parcelable
 
 @Serializable
@@ -33,6 +34,19 @@ data class Muhurta(
     val endTimeUtc: Long,
     val startTimeLocal: String,
     val endTimeLocal: String,
+    val isCurrent: Boolean
+) : Parcelable
+
+@Serializable
+@Parcelize
+data class Prahara(
+    val number: Int,
+    val name: String,
+    val startTimeUtc: Long,
+    val endTimeUtc: Long,
+    val startTimeLocal: String,
+    val endTimeLocal: String,
+    val progress: Double,
     val isCurrent: Boolean
 ) : Parcelable
 
@@ -78,8 +92,12 @@ data class SthanikPanchang(
     val deltaT: Double = 0.0,
     val sunrise: Long, // Unix timestamp UTC
     val sunset: Long, // Unix timestamp UTC
+    val madhyahna: Long = 0L,
+    val madhyaratri: Long = 0L,
     val moonrise: Long?,
     val moonset: Long?,
+    val dayDuration: String = "", // Formatted HH:mm or Ghati:Pala
+    val nightDuration: String = "",
     val tithi: PanchangElement,
     val nakshatra: PanchangElement,
     val yoga: PanchangElement,
@@ -102,6 +120,8 @@ data class SthanikPanchang(
     val sunRashi: String,
     val moonRashi: String,
     val muhurtas: List<Muhurta> = emptyList(),
+    val praharas: List<Prahara> = emptyList(),
+    val currentPrahara: Prahara? = null,
     val abhijitMuhurta: TimeWindow? = null,
     val rahuKaalam: TimeWindow? = null,
     val yamaganda: TimeWindow? = null,
@@ -125,6 +145,10 @@ data class UiLabels(
     val sunset: String = "Sunset",
     val moonrise: String = "Moonrise",
     val moonset: String = "Moonset",
+    val madhyahna: String = "Madhyāhna",
+    val madhyaratri: String = "Madhyarātri",
+    val dinamana: String = "Dinamānam",
+    val ratrimana: String = "Rātrimānam",
     val tithi: String = "Tithi",
     val nakshatra: String = "Nakshatra",
     val yoga: String = "Yoga",
@@ -149,6 +173,7 @@ data class UiLabels(
     val kalaCalculation: String = "Kala Calculation",
     val lunarInfo: String = "Lunar Info",
     val currentMuhurta: String = "Current Muhurta",
+    val currentPrahara: String = "Current Prahara",
     val endsAt: String = "Ends: %s",
     val adhika: String = "Adhika",
     val sankranti: String = "Sankranti",
@@ -200,9 +225,11 @@ enum class PanchangCardId {
     NAKSHATRA,
     YOGA,
     KARANA,
+    PRAHARA,
     MUHURTA,
     SANDHYA_TIMES,
-    WESTERN_CALENDAR
+    WESTERN_CALENDAR,
+    ALERT_HEALTH
 }
 
 @Serializable
@@ -220,6 +247,9 @@ data class AppPreferences(
     val manualLatitude: Double = 0.0,
     val manualLongitude: Double = 0.0,
     val manualCityName: String? = null,
+    val savedLocations: List<LocationData> = emptyList(),
+    val selectedLocationId: String? = "current",
+    val homeLocationId: String = "current",
     val isPremium: Boolean = false,
     val homeCardOrder: List<PanchangCardId> = listOf(
         PanchangCardId.VARA_SUMMARY,
@@ -228,6 +258,8 @@ data class AppPreferences(
         PanchangCardId.NAKSHATRA,
         PanchangCardId.YOGA,
         PanchangCardId.KARANA,
+        PanchangCardId.PRAHARA,
+        PanchangCardId.ALERT_HEALTH,
         PanchangCardId.MUHURTA,
         PanchangCardId.SANDHYA_TIMES,
         PanchangCardId.WESTERN_CALENDAR

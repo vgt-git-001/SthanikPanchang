@@ -61,10 +61,10 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
             preferencesManager.preferencesFlow.collectLatest { prefs ->
                 _uiState.update { it.copy(preferences = prefs) }
                 
-                val locationToUse = if (prefs.manualLocationEnabled) {
-                    LocationData(prefs.manualLatitude, prefs.manualLongitude)
-                } else {
+                val locationToUse = if (prefs.selectedLocationId == "current") {
                     uiState.value.location
+                } else {
+                    prefs.savedLocations.find { it.name == prefs.selectedLocationId }
                 }
 
                 locationToUse?.let { location ->
@@ -76,12 +76,14 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
 
     fun fetchLocationAndCalculate() {
         val prefs = uiState.value.preferences
-        if (prefs.manualLocationEnabled) {
-            val manualLocation = LocationData(prefs.manualLatitude, prefs.manualLongitude)
-            _uiState.update { it.copy(location = manualLocation, isLoading = false) }
-            calculatePanchang(manualLocation, prefs, uiState.value.selectedDate)
-            startAutoRefresh(manualLocation)
-            return
+        if (prefs.selectedLocationId != "current") {
+            val savedLoc = prefs.savedLocations.find { it.name == prefs.selectedLocationId }
+            if (savedLoc != null) {
+                _uiState.update { it.copy(location = savedLoc, isLoading = false) }
+                calculatePanchang(savedLoc, prefs, uiState.value.selectedDate)
+                startAutoRefresh(savedLoc)
+                return
+            }
         }
 
         _uiState.update { it.copy(isLoading = true) }
@@ -110,11 +112,9 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
         refreshJob = viewModelScope.launch {
             while (isActive) {
                 val now = System.currentTimeMillis()
-                // Full calculation every 60 seconds
                 if (now - lastFullCalculationTime >= 60000) {
                     calculatePanchang(locationData, uiState.value.preferences, uiState.value.selectedDate)
                 } else {
-                    // Update only clock and muhurta progress every second
                     updateRealTimeElements()
                 }
                 delay(1000)
@@ -125,23 +125,27 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
     private fun updateRealTimeElements() {
         val now = System.currentTimeMillis()
         _uiState.update { state ->
-            val updatedToday = state.todayPanchang?.let { p ->
-                p.copy(
+            fun updatePanchangRealtime(p: SthanikPanchang): SthanikPanchang {
+                val updatedPraharas = p.praharas.map { pr ->
+                    val isCurrent = now in pr.startTimeUtc until pr.endTimeUtc
+                    val progress = if (isCurrent) {
+                        (now - pr.startTimeUtc).toDouble() / (pr.endTimeUtc - pr.startTimeUtc).toDouble()
+                    } else if (now >= pr.endTimeUtc) 1.0 else 0.0
+                    pr.copy(isCurrent = isCurrent, progress = progress)
+                }
+                return p.copy(
                     vedicTime = calculateVedicTime(now, p.sunrise),
                     muhurtas = p.muhurtas.map { m ->
                         m.copy(isCurrent = now in m.startTimeUtc until m.endTimeUtc)
-                    }
+                    },
+                    praharas = updatedPraharas,
+                    currentPrahara = updatedPraharas.find { it.isCurrent }
                 )
             }
-            
-            // If selected date is today, update it too
+
+            val updatedToday = state.todayPanchang?.let { updatePanchangRealtime(it) }
             val updatedSelected = if (state.selectedPanchang != null && isSameDay(state.selectedDate, now, state.location?.timezoneId ?: "Asia/Kolkata")) {
-                state.selectedPanchang.copy(
-                    vedicTime = calculateVedicTime(now, state.selectedPanchang.sunrise),
-                    muhurtas = state.selectedPanchang.muhurtas.map { m ->
-                        m.copy(isCurrent = now in m.startTimeUtc until m.endTimeUtc)
-                    }
-                )
+                updatePanchangRealtime(state.selectedPanchang)
             } else state.selectedPanchang
 
             state.copy(
@@ -217,8 +221,8 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
                 lastCalculationDate = todayPanchang.date
                 lastFullCalculationTime = now
 
-                val zoneId = ZoneId.of(locationData.timezoneId)
-                val isTodaySelected = isSameDay(selectedTimestamp, now, locationData.timezoneId)
+                val zoneId = ZoneId.of(locationData.timezoneId ?: "Asia/Kolkata")
+                val isTodaySelected = isSameDay(selectedTimestamp, now, locationData.timezoneId ?: "Asia/Kolkata")
 
                 val currentSelected = _uiState.value.selectedPanchang
                 val selectedPanchang = if (isTodaySelected) {
@@ -248,7 +252,7 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
                 if (Math.abs(now - todayPanchang.date) < 86400000 * 2) {
                     val shouldSchedule = forceReminders || dateChanged || (now - lastReminderScheduleTime > 600000)
                     if (shouldSchedule) {
-                        scheduleReminders(todayPanchang, prefs, locationData.timezoneId, force = forceReminders || dateChanged)
+                        scheduleReminders(todayPanchang, prefs, locationData.timezoneId ?: "Asia/Kolkata", force = forceReminders || dateChanged)
                         lastReminderScheduleTime = now
                     }
                 }
@@ -295,21 +299,27 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { preferencesManager.updateShowJulianDate(show) }
     }
 
-    fun updateManualLocation(enabled: Boolean, lat: Double, lon: Double, cityName: String?) {
-        viewModelScope.launch { 
-            preferencesManager.updateManualLocation(enabled, lat, lon, cityName)
-            if (enabled) {
-                val location = LocationData(lat, lon)
-                _uiState.update { it.copy(location = location) }
-                calculatePanchang(location, uiState.value.preferences.copy(
-                    manualLocationEnabled = enabled,
-                    manualLatitude = lat,
-                    manualLongitude = lon,
-                    manualCityName = cityName
-                ), uiState.value.selectedDate, forceReminders = true)
-            } else {
-                fetchLocationAndCalculate()
-            }
+    fun saveLocation(location: LocationData) {
+        viewModelScope.launch {
+            preferencesManager.saveLocation(location)
+        }
+    }
+
+    fun deleteLocation(locationName: String) {
+        viewModelScope.launch {
+            preferencesManager.deleteLocation(locationName)
+        }
+    }
+
+    fun selectLocation(locationId: String) {
+        viewModelScope.launch {
+            preferencesManager.selectLocation(locationId)
+        }
+    }
+
+    fun setHomeLocation(locationId: String) {
+        viewModelScope.launch {
+            preferencesManager.setHomeLocation(locationId)
         }
     }
 
@@ -446,7 +456,7 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
         
         // If trigger time is in the past, but event is still in the future, trigger now if forced
         val shouldTriggerNow = delay < 0 && eventTime > currentTime && policy == ExistingWorkPolicy.REPLACE
-        
+
         if (delay > 0 || shouldTriggerNow) {
             val actualDelay = if (shouldTriggerNow) 0L else delay.coerceAtLeast(0L)
             val workRequest = OneTimeWorkRequestBuilder<MuhurtaReminderWorker>()
