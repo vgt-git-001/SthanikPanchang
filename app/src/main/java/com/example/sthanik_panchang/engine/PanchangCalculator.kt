@@ -23,6 +23,7 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.floor
+import kotlin.math.roundToInt
 
 class PanchangCalculator(private val swe: SwissEph) {
 
@@ -45,6 +46,14 @@ class PanchangCalculator(private val swe: SwissEph) {
         
         val moonriseJd = calculateMoonriseMoonset(sunriseJd, location, SweConst.SE_CALC_RISE)
         val moonsetJd = calculateMoonriseMoonset(sunriseJd, location, SweConst.SE_CALC_SET)
+
+        // Calculate Dinamana (Day Duration) and Ratrimana (Night Duration)
+        // To ensure the total is exactly 24 hours, we complement the day duration.
+        val dayDurationJd = sunsetJd - sunriseJd
+        val nightDurationJd = 1.0 - dayDurationJd
+        
+        val dinamana = formatDuration(dayDurationJd)
+        val ratrimana = formatDuration(nightDurationJd)
 
         // Madhyahna and Madhyaratri
         val madhyahnaJd = (sunriseJd + sunsetJd) / 2.0
@@ -165,6 +174,8 @@ class PanchangCalculator(private val swe: SwissEph) {
             madhyaratri = jdToUnixTimestamp(madhyaratriJd),
             moonrise = moonriseJd?.let { jdToUnixTimestamp(it) },
             moonset = moonsetJd?.let { jdToUnixTimestamp(it) },
+            dayDuration = dinamana,
+            nightDuration = ratrimana,
             tithi = tithi.copy(endTimeLocal = formatLocalTime(tithi.endTimeUtc, zoneId)),
             nakshatra = nakshatra.copy(endTimeLocal = formatLocalTime(nakshatra.endTimeUtc, zoneId)),
             yoga = yoga.copy(endTimeLocal = formatLocalTime(yoga.endTimeUtc, zoneId)),
@@ -202,6 +213,13 @@ class PanchangCalculator(private val swe: SwissEph) {
             labels = localizer.labels,
             isCalculated = true
         )
+    }
+
+    private fun formatDuration(durationJd: Double): String {
+        val totalSeconds = (durationJd * 86400.0).roundToInt()
+        val hours = totalSeconds / 3600
+        val minutes = (totalSeconds % 3600) / 60
+        return "%02d:%02d".format(hours, minutes)
     }
 
     private data class MonthInfo(val name: String, val number: Int, val isAdhika: Boolean)

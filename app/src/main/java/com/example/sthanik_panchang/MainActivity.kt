@@ -53,6 +53,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.sthanik_panchang.engine.TimeUtils
 import com.example.sthanik_panchang.localization.LocalizerFactory
 import com.example.sthanik_panchang.localization.PanchangLocalizer
 import com.example.sthanik_panchang.model.*
@@ -262,7 +263,7 @@ fun PanchangScreen(
                     } else if (uiState.todayPanchang != null) {
                         val timezoneId = uiState.location?.timezoneId ?: "Asia/Kolkata"
                         val isTodaySelected = remember(uiState.selectedDate, timezoneId) {
-                            val zone = ZoneId.of(timezoneId)
+                            val zone = TimeUtils.getSafeZoneId(timezoneId)
                             val selectedLocalDate = Instant.ofEpochMilli(uiState.selectedDate).atZone(zone).toLocalDate()
                             val todayLocalDate = LocalDate.now(zone)
                             selectedLocalDate == todayLocalDate
@@ -1132,7 +1133,7 @@ fun String.capitalizeWords(): String = split(" ").joinToString(" ") { it.replace
 
 private fun hasLocationPermission(context: Context): Boolean = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED || ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-fun formatTime(timestamp: Long, timezoneId: String): String = Instant.ofEpochMilli(timestamp).atZone(ZoneId.of(timezoneId)).format(DateTimeFormatter.ofPattern("HH:mm"))
+fun formatTime(timestamp: Long, timezoneId: String): String = Instant.ofEpochMilli(timestamp).atZone(TimeUtils.getSafeZoneId(timezoneId)).format(DateTimeFormatter.ofPattern("HH:mm"))
 
 @Composable
 fun CardSection(title: String, actions: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
@@ -1150,6 +1151,6 @@ fun CardSection(title: String, actions: @Composable () -> Unit = {}, content: @C
 
 fun formatFullDate(timestamp: Long, timezoneId: String): String {
     return Instant.ofEpochMilli(timestamp)
-        .atZone(ZoneId.of(timezoneId))
+        .atZone(TimeUtils.getSafeZoneId(timezoneId))
         .format(DateTimeFormatter.ofPattern("EEE, dd MMM yyyy"))
 }

@@ -21,6 +21,7 @@ class LocationManager(
 ) {
     private val fusedLocationClient: FusedLocationProviderClient =
         LocationServices.getFusedLocationProviderClient(context)
+    private val timeZoneProvider = TimeZoneProvider.getInstance(context)
 
     private var locationCallback: LocationCallback? = null
 
@@ -40,6 +41,26 @@ class LocationManager(
             return
         }
 
+        // Try last location first for instant results
+        fusedLocationClient.lastLocation.addOnSuccessListener { location ->
+            if (location != null && (System.currentTimeMillis() - location.time) < 3600000) { // 1 hour threshold
+                onSuccess(createLocationData(location))
+                // Still request a fresh update in background to stay accurate, 
+                // but UI is already satisfied.
+                requestFreshLocation({}, {}) 
+            } else {
+                requestFreshLocation(onSuccess, onError)
+            }
+        }.addOnFailureListener {
+            requestFreshLocation(onSuccess, onError)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun requestFreshLocation(
+        onSuccess: (LocationData) -> Unit,
+        onError: (Exception) -> Unit
+    ) {
         val locationRequest = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 5000)
             .setMaxUpdates(1)
             .build()
@@ -48,13 +69,7 @@ class LocationManager(
             override fun onLocationResult(result: LocationResult) {
                 val location = result.lastLocation
                 if (location != null) {
-                    val timezoneId = getTimezoneId(location.latitude, location.longitude)
-                    onSuccess(LocationData(
-                        latitude = location.latitude,
-                        longitude = location.longitude,
-                        altitude = location.altitude,
-                        timezoneId = timezoneId
-                    ))
+                    onSuccess(createLocationData(location))
                 } else {
                     onError(Exception("Could not retrieve current location update."))
                 }
@@ -62,20 +77,25 @@ class LocationManager(
         }, Looper.getMainLooper()).addOnFailureListener { onError(it) }
     }
 
+    private fun createLocationData(location: android.location.Location): LocationData {
+        return LocationData(
+            latitude = location.latitude,
+            longitude = location.longitude,
+            altitude = location.altitude,
+            timezoneId = getTimezoneId(location.latitude, location.longitude)
+        )
+    }
+
     /**
-     * Determines the Timezone ID.
-     * Note: TimeZoneMapper was removed from android-maps-utils v3.0+.
-     * Falling back to device default or a specific logic.
+     * Determines the Timezone ID using local database.
+     * This provides standard IANA IDs (e.g., "Asia/Kolkata") offline.
      */
     fun getTimezoneId(latitude: Double, longitude: Double): String {
         return try {
-            // Since TimeZoneMapper is removed, we use the device's default timezone as a primary fallback
-            // for the current location. For a full offline lat/lng to TZ mapping, 
-            // a library like 'com.github.amulyakhare:timezonepicker' or 'timeshape' would be needed.
-            TimeZone.getDefault().id
+            timeZoneProvider.getTimeZoneId(latitude, longitude)
         } catch (e: Exception) {
-            Log.e("LocationManager", "TimeZone error: ${e.message}")
-            "Asia/Kolkata" // Safe fallback for India
+            Log.e("LocationManager", "TimeZoneProvider error: ${e.message}")
+            TimeZone.getDefault().id
         }
     }
 

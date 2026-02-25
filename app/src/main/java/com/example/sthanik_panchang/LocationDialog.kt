@@ -4,7 +4,6 @@ import android.content.Context
 import android.location.Geocoder
 import android.os.Build
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -24,6 +23,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.example.sthanik_panchang.engine.TimeZoneProvider
 import com.example.sthanik_panchang.model.LocationData
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -195,7 +195,6 @@ fun LocationListContent(
         item {
             LocationItem(
                 locationName = "Current Location",
-                locationDetails = "Using GPS",
                 icon = Icons.Default.MyLocation,
                 isSelected = selectedLocationId == "current",
                 isHome = homeLocationId == "current",
@@ -221,7 +220,6 @@ fun LocationListContent(
             items(savedLocations) { location ->
                 LocationItem(
                     locationName = location.name ?: "Unnamed Location",
-                    locationDetails = null, // Removed lat/long as requested
                     icon = Icons.Default.Bookmark,
                     isSelected = selectedLocationId == location.name,
                     isHome = homeLocationId == (location.name ?: ""),
@@ -238,7 +236,6 @@ fun LocationListContent(
 @Composable
 fun LocationItem(
     locationName: String,
-    locationDetails: String? = null,
     icon: ImageVector,
     isSelected: Boolean,
     isHome: Boolean,
@@ -262,7 +259,6 @@ fun LocationItem(
     ) {
         ListItem(
             headlineContent = { Text(locationName) },
-            supportingContent = locationDetails?.let { { Text(it) } },
             leadingContent = {
                 Icon(
                     imageVector = icon,
@@ -309,11 +305,14 @@ suspend fun searchLocation(context: Context, query: String): LocationData? = wit
         }
         
         addresses?.firstOrNull()?.let { addr ->
+            // Use custom TimeZoneProvider for accurate standard IANA ID
+            val tzId = TimeZoneProvider.getInstance(context).getTimeZoneId(addr.latitude, addr.longitude)
+            
             LocationData(
                 latitude = addr.latitude,
                 longitude = addr.longitude,
                 name = addr.locality ?: addr.subAdminArea ?: addr.featureName ?: query,
-                timezoneId = if (addr.countryCode == "IN") "Asia/Kolkata" else "UTC"
+                timezoneId = tzId
             )
         }
     } catch (e: Exception) {
