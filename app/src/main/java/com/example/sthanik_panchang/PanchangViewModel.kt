@@ -21,7 +21,10 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import java.io.File
+import java.io.FileOutputStream
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -34,20 +37,7 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
     private val _uiState = MutableStateFlow(PanchangUiState())
     val uiState: StateFlow<PanchangUiState> = _uiState.asStateFlow()
 
-    private val swe = SwissEph().apply {
-        val assetPath = application.filesDir.absolutePath
-        listOf("seas_18.se1", "semo_18.se1", "sepl_18.se1").forEach { fileName ->
-            val file = File(application.filesDir, fileName)
-            if (!file.exists()) {
-                application.assets.open(fileName).use { input ->
-                    file.outputStream().use { output ->
-                        input.copyTo(output)
-                    }
-                }
-            }
-        }
-        swe_set_ephe_path(assetPath)
-    }
+    private val swe = SwissEph()
     private val locationManager = LocationManager(application, viewModelScope)
     private val preferencesManager = PreferencesManager(application)
     private val workManager = WorkManager.getInstance(application)
@@ -57,18 +47,60 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
     private var lastCalculationDate: Long = 0
 
     init {
-        viewModelScope.launch {
-            preferencesManager.preferencesFlow.collectLatest { prefs ->
-                _uiState.update { it.copy(preferences = prefs) }
+        // Initialize Ephemeris Files
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val assetPath = getApplication<Application>().filesDir.absolutePath
+                val filesToCopy = listOf("seas_18.se1", "semo_18.se1", "sepl_18.se1")
                 
-                val locationToUse = if (prefs.selectedLocationId == "current") {
-                    uiState.value.location
-                } else {
-                    prefs.savedLocations.find { it.name == prefs.selectedLocationId }
+                filesToCopy.forEach { fileName ->
+                    val file = File(getApplication<Application>().filesDir, fileName)
+                    // Check if file exists AND has content. If it's too small, it's likely corrupt.
+                    if (!file.exists() || file.length() < 1000) {
+                        Log.d("PanchangViewModel", "Copying $fileName to internal storage...")
+                        getApplication<Application>().assets.open(fileName).use { input ->
+                            FileOutputStream(file).use { output ->
+                                input.copyTo(output)
+                            }
+                        }
+                    }
                 }
+                
+                synchronized(swe) {
+                    swe.swe_set_ephe_path(assetPath)
+                }
+                
+                // Once files are ready, handle preferences
+                preferencesManager.preferencesFlow.collectLatest { prefs ->
+                    val oldPrefs = _uiState.value.preferences
+                    _uiState.update { it.copy(preferences = prefs) }
+                    
+                    if (oldPrefs.selectedLocationId != prefs.selectedLocationId || 
+                        oldPrefs.ayanamsaType != prefs.ayanamsaType || 
+                        oldPrefs.lunarMonthSystem != prefs.lunarMonthSystem ||
+                        oldPrefs.languageScript != prefs.languageScript) {
+                        refreshWithSelectedLocation()
+                    } else if (uiState.value.todayPanchang == null) {
+                        refreshWithSelectedLocation()
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e("PanchangViewModel", "Initialization error: ${e.message}")
+            }
+        }
+    }
 
-                locationToUse?.let { location ->
-                    calculatePanchang(location, prefs, uiState.value.selectedDate, forceReminders = true)
+    private fun refreshWithSelectedLocation() {
+        val prefs = _uiState.value.preferences
+        if (prefs.selectedLocationId == "current") {
+            fetchLocationAndCalculate()
+        } else {
+            val savedLoc = prefs.savedLocations.find { it.name == prefs.selectedLocationId }
+            if (savedLoc != null) {
+                viewModelScope.launch {
+                    _uiState.update { it.copy(location = savedLoc, isLoading = false) }
+                    calculatePanchang(savedLoc, prefs, _uiState.value.selectedDate, forceReminders = true)
+                    startAutoRefresh(savedLoc)
                 }
             }
         }
@@ -76,23 +108,13 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
 
     fun fetchLocationAndCalculate() {
         val prefs = uiState.value.preferences
-        if (prefs.selectedLocationId != "current") {
-            val savedLoc = prefs.savedLocations.find { it.name == prefs.selectedLocationId }
-            if (savedLoc != null) {
-                _uiState.update { it.copy(location = savedLoc, isLoading = false) }
-                calculatePanchang(savedLoc, prefs, uiState.value.selectedDate)
-                startAutoRefresh(savedLoc)
-                return
-            }
-        }
-
         _uiState.update { it.copy(isLoading = true) }
 
         locationManager.getCurrentLocation(
             onSuccess = { locationData ->
                 viewModelScope.launch {
                     _uiState.update { it.copy(location = locationData) }
-                    calculatePanchang(locationData, uiState.value.preferences, uiState.value.selectedDate)
+                    calculatePanchang(locationData, uiState.value.preferences, uiState.value.selectedDate, forceReminders = true)
                     startAutoRefresh(locationData)
                 }
             },
@@ -156,6 +178,8 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
     }
 
     private fun calculateVedicTime(timestamp: Long, sunriseUtcMs: Long): VedicTime {
+        if (sunriseUtcMs <= 0) return VedicTime(0, 0, 0, "00 : 00 : 00")
+        
         var elapsedSeconds = (timestamp - sunriseUtcMs) / 1000.0
         if (elapsedSeconds < 0) elapsedSeconds += 86400.0
         
@@ -177,7 +201,7 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
 
     fun updateSelectedDate(timestamp: Long) {
         val timezoneId = uiState.value.location?.timezoneId ?: "Asia/Kolkata"
-        val zone = ZoneId.of(timezoneId)
+        val zone = try { ZoneId.of(timezoneId) } catch (e: Exception) { ZoneId.of("Asia/Kolkata") }
         val date = Instant.ofEpochMilli(timestamp).atZone(ZoneId.of("UTC")).toLocalDate()
         val normalizedTimestamp = date.atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
 
@@ -196,78 +220,89 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
         selectedTimestamp: Long,
         forceReminders: Boolean = false
     ) {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) {
             try {
-                val iflag = when (prefs.ayanamsaType) {
-                    AyanamsaType.RAMAN -> SweConst.SE_SIDM_RAMAN
-                    AyanamsaType.KRISHNAMURTI -> SweConst.SE_SIDM_KRISHNAMURTI
-                    AyanamsaType.YUKTESHWAR -> SweConst.SE_SIDM_YUKTESHWAR
-                    AyanamsaType.LAHIRI_CHITRA -> SweConst.SE_SIDM_LAHIRI
-                }
-                swe.swe_set_sid_mode(iflag, 0.0, 0.0)
+                val tzString = locationData.timezoneId ?: "Asia/Kolkata"
+                val zoneId = try { ZoneId.of(tzString) } catch (e: Exception) { ZoneId.of("Asia/Kolkata") }
+                val validatedLocation = locationData.copy(timezoneId = zoneId.id)
 
                 val localizer = LocalizerFactory.getLocalizer(prefs.languageScript, getApplication())
-                val calculator = PanchangCalculator(swe)
-
+                
+                val todayPanchang: SthanikPanchang
+                val selectedPanchang: SthanikPanchang
                 val now = System.currentTimeMillis()
-                val todayPanchang = calculator.calculate(
-                    timestamp = now,
-                    location = locationData,
-                    prefs = prefs,
-                    localizer = localizer
-                )
+
+                synchronized(swe) {
+                    val iflag = when (prefs.ayanamsaType) {
+                        AyanamsaType.RAMAN -> SweConst.SE_SIDM_RAMAN
+                        AyanamsaType.KRISHNAMURTI -> SweConst.SE_SIDM_KRISHNAMURTI
+                        AyanamsaType.YUKTESHWAR -> SweConst.SE_SIDM_YUKTESHWAR
+                        AyanamsaType.LAHIRI_CHITRA -> SweConst.SE_SIDM_LAHIRI
+                    }
+                    swe.swe_set_sid_mode(iflag, 0.0, 0.0)
+                    
+                    val calculator = PanchangCalculator(swe)
+                    val isTodaySelected = isSameDay(selectedTimestamp, now, zoneId.id)
+                    
+                    todayPanchang = calculator.calculate(
+                        timestamp = now,
+                        location = validatedLocation,
+                        prefs = prefs,
+                        localizer = localizer
+                    )
+
+                    selectedPanchang = if (isTodaySelected) {
+                        todayPanchang 
+                    } else {
+                        calculator.calculate(
+                            timestamp = selectedTimestamp,
+                            location = validatedLocation,
+                            prefs = prefs,
+                            localizer = localizer
+                        )
+                    }
+                }
 
                 val dateChanged = todayPanchang.date != lastCalculationDate
                 lastCalculationDate = todayPanchang.date
                 lastFullCalculationTime = now
 
-                val zoneId = ZoneId.of(locationData.timezoneId ?: "Asia/Kolkata")
-                val isTodaySelected = isSameDay(selectedTimestamp, now, locationData.timezoneId ?: "Asia/Kolkata")
-
-                val currentSelected = _uiState.value.selectedPanchang
-                val selectedPanchang = if (isTodaySelected) {
-                    todayPanchang 
-                } else if (currentSelected != null && currentSelected.date == selectedPanchangDate(selectedTimestamp, zoneId) && !forceReminders) {
-                    currentSelected
-                } else {
-                    calculator.calculate(
-                        timestamp = selectedTimestamp,
-                        location = locationData,
-                        prefs = prefs,
-                        localizer = localizer
-                    )
+                withContext(Dispatchers.Main) {
+                    _uiState.update { state ->
+                        state.copy(
+                            isLoading = false,
+                            location = validatedLocation,
+                            todayPanchang = todayPanchang,
+                            selectedPanchang = selectedPanchang,
+                            selectedDate = selectedTimestamp,
+                            error = null
+                        )
+                    }
                 }
 
-                _uiState.update { state ->
-                    state.copy(
-                        isLoading = false,
-                        location = locationData,
-                        todayPanchang = todayPanchang,
-                        selectedPanchang = selectedPanchang,
-                        selectedDate = selectedTimestamp,
-                        error = null
-                    )
-                }
-
-                if (Math.abs(now - todayPanchang.date) < 86400000 * 2) {
-                    val shouldSchedule = forceReminders || dateChanged || (now - lastReminderScheduleTime > 600000)
-                    if (shouldSchedule) {
-                        scheduleReminders(todayPanchang, prefs, locationData.timezoneId ?: "Asia/Kolkata", force = forceReminders || dateChanged)
-                        lastReminderScheduleTime = now
+                if (prefs.homeLocationId == prefs.selectedLocationId || prefs.homeLocationId == "current") {
+                     if (Math.abs(now - todayPanchang.date) < 86400000 * 2) {
+                        val shouldSchedule = forceReminders || dateChanged || (now - lastReminderScheduleTime > 600000)
+                        if (shouldSchedule) {
+                            scheduleReminders(todayPanchang, prefs, zoneId.id, force = forceReminders || dateChanged)
+                            lastReminderScheduleTime = now
+                        }
                     }
                 }
 
             } catch (e: Exception) {
                 Log.e("PanchangViewModel", "Calculation error: ${e.message}")
-                _uiState.update { state ->
-                    state.copy(isLoading = false, error = e.message ?: "Calculation failed")
+                withContext(Dispatchers.Main) {
+                    _uiState.update { state ->
+                        state.copy(isLoading = false, error = e.message ?: "Calculation failed")
+                    }
                 }
             }
         }
     }
 
     private fun isSameDay(t1: Long, t2: Long, tz: String): Boolean {
-        val zone = ZoneId.of(tz)
+        val zone = try { ZoneId.of(tz) } catch (e: Exception) { ZoneId.of("Asia/Kolkata") }
         return Instant.ofEpochMilli(t1).atZone(zone).toLocalDate() == Instant.ofEpochMilli(t2).atZone(zone).toLocalDate()
     }
 
@@ -491,6 +526,8 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
         super.onCleared()
         locationManager.stopLocationUpdates()
         refreshJob?.cancel()
-        swe.swe_close()
+        synchronized(swe) {
+            swe.swe_close()
+        }
     }
 }

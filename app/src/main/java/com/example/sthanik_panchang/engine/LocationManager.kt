@@ -13,8 +13,6 @@ import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import java.util.TimeZone
 
 class LocationManager(
@@ -65,18 +63,20 @@ class LocationManager(
     }
 
     /**
-     * Fast offline mapping for Timezone.
-     * Heuristic: If inside India bounding box, use Asia/Kolkata.
-     * Fallback: System Default (safe for current location).
+     * Determines the Timezone ID.
+     * Note: TimeZoneMapper was removed from android-maps-utils v3.0+.
+     * Falling back to device default or a specific logic.
      */
     fun getTimezoneId(latitude: Double, longitude: Double): String {
-        // India bounding box (approximate)
-        val isIndia = latitude in 8.0..37.0 && longitude in 68.0..97.0
-        if (isIndia) return "Asia/Kolkata"
-
-        // For international locations, use system default or UTC
-        val defaultId = TimeZone.getDefault().id
-        return if (defaultId.contains("/")) defaultId else "UTC"
+        return try {
+            // Since TimeZoneMapper is removed, we use the device's default timezone as a primary fallback
+            // for the current location. For a full offline lat/lng to TZ mapping, 
+            // a library like 'com.github.amulyakhare:timezonepicker' or 'timeshape' would be needed.
+            TimeZone.getDefault().id
+        } catch (e: Exception) {
+            Log.e("LocationManager", "TimeZone error: ${e.message}")
+            "Asia/Kolkata" // Safe fallback for India
+        }
     }
 
     fun stopLocationUpdates() {

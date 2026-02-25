@@ -121,14 +121,14 @@ class PanchangCalculator(private val swe: SwissEph) {
 
         val sunPos = DoubleArray(6)
         val moonPos = DoubleArray(6)
-        swe.swe_calc_ut(jd, SweConst.SE_SUN, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, sunPos, StringBuffer())
-        swe.swe_calc_ut(jd, SweConst.SE_MOON, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, moonPos, StringBuffer())
+        swe.swe_calc_ut(jd, SweConst.SE_SUN, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, sunPos, StringBuffer(256))
+        swe.swe_calc_ut(jd, SweConst.SE_MOON, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, moonPos, StringBuffer(256))
 
         val monthInfo = calculateLunarMonthWithAdhika(jd, prefs.lunarMonthSystem, localizer)
         val ritu = calculateRitu(sunPos[0], localizer)
         val ayana = calculateAyana(sunPos[0], localizer)
 
-        // Year and Samvatsara Logic
+        // Year and Samvatsara Logic - Reverting to baseline commit math
         val currentAmantaMonth = calculateLunarMonthWithAdhika(jd, LunarMonthSystem.AMANTA, localizer)
         val monthNum = currentAmantaMonth.number
         val tithiValue = getTithiValueAt(jd)
@@ -212,8 +212,9 @@ class PanchangCalculator(private val swe: SwissEph) {
         
         val sunPosPrev = DoubleArray(6)
         val sunPosNext = DoubleArray(6)
-        swe.swe_calc_ut(prevNM, SweConst.SE_SUN, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, sunPosPrev, StringBuffer())
-        swe.swe_calc_ut(nextNM, SweConst.SE_SUN, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, sunPosNext, StringBuffer())
+        val serr = StringBuffer(256)
+        swe.swe_calc_ut(prevNM, SweConst.SE_SUN, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, sunPosPrev, serr)
+        swe.swe_calc_ut(nextNM, SweConst.SE_SUN, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, sunPosNext, serr)
         
         val rashiPrev = floor(sunPosPrev[0] / 30.0).toInt()
         val rashiNext = floor(sunPosNext[0] / 30.0).toInt()
@@ -238,8 +239,9 @@ class PanchangCalculator(private val swe: SwissEph) {
         var currentJd = jd
         fun getDiff(t: Double): Double {
             val sun = DoubleArray(6); val moon = DoubleArray(6)
-            swe.swe_calc_ut(t, SweConst.SE_SUN, SweConst.SEFLG_SWIEPH, sun, StringBuffer())
-            swe.swe_calc_ut(t, SweConst.SE_MOON, SweConst.SEFLG_SWIEPH, moon, StringBuffer())
+            val serr = StringBuffer(256)
+            swe.swe_calc_ut(t, SweConst.SE_SUN, SweConst.SEFLG_SWIEPH, sun, serr)
+            swe.swe_calc_ut(t, SweConst.SE_MOON, SweConst.SEFLG_SWIEPH, moon, serr)
             var d = moon[0] - sun[0]; while (d < 0) d += 360.0; return d % 360.0
         }
         if (direction > 0) currentJd += (360.0 - getDiff(currentJd)) / 12.0 else currentJd -= getDiff(currentJd) / 12.0
@@ -248,8 +250,9 @@ class PanchangCalculator(private val swe: SwissEph) {
 
     private fun getTithiValueAt(tjd: Double): Double {
         val sun = DoubleArray(6); val moon = DoubleArray(6)
-        swe.swe_calc_ut(tjd, SweConst.SE_SUN, SweConst.SEFLG_SWIEPH, sun, StringBuffer())
-        swe.swe_calc_ut(tjd, SweConst.SE_MOON, SweConst.SEFLG_SWIEPH, moon, StringBuffer())
+        val serr = StringBuffer(256)
+        swe.swe_calc_ut(tjd, SweConst.SE_SUN, SweConst.SEFLG_SWIEPH, sun, serr)
+        swe.swe_calc_ut(tjd, SweConst.SE_MOON, SweConst.SEFLG_SWIEPH, moon, serr)
         var d = moon[0] - sun[0]; while (d < 0) d += 360.0; return d % 360.0
     }
 
@@ -310,7 +313,7 @@ class PanchangCalculator(private val swe: SwissEph) {
 
     private fun calculateSunriseSunset(jd: Double, loc: LocationData, event: Int): Double {
         val res = DblObj()
-        val ret = swe.swe_rise_trans(jd, SweConst.SE_SUN, null, SweConst.SEFLG_SWIEPH, event, doubleArrayOf(loc.longitude, loc.latitude, loc.altitude), 0.0, 0.0, res, StringBuffer())
+        val ret = swe.swe_rise_trans(jd, SweConst.SE_SUN, null, SweConst.SEFLG_SWIEPH, event, doubleArrayOf(loc.longitude, loc.latitude, loc.altitude), 0.0, 0.0, res, StringBuffer(256))
         return if (ret >= 0) res.`val` else jd
     }
 
@@ -318,13 +321,13 @@ class PanchangCalculator(private val swe: SwissEph) {
         val res = DblObj()
         val epheFlags = SweConst.SEFLG_SWIEPH
         val rsmi = event or twilightType
-        val ret = swe.swe_rise_trans(jd, SweConst.SE_SUN, null, epheFlags, rsmi, doubleArrayOf(loc.longitude, loc.latitude, loc.altitude), 0.0, 0.0, res, StringBuffer())
+        val ret = swe.swe_rise_trans(jd, SweConst.SE_SUN, null, epheFlags, rsmi, doubleArrayOf(loc.longitude, loc.latitude, loc.altitude), 0.0, 0.0, res, StringBuffer(256))
         return if (ret >= 0) res.`val` else jd
     }
 
     private fun calculateMoonriseMoonset(jd: Double, loc: LocationData, event: Int): Double? {
         val res = DblObj()
-        val ret = swe.swe_rise_trans(jd, SweConst.SE_MOON, null, SweConst.SEFLG_SWIEPH, event, doubleArrayOf(loc.longitude, loc.latitude, loc.altitude), 0.0, 0.0, res, StringBuffer())
+        val ret = swe.swe_rise_trans(jd, SweConst.SE_MOON, null, SweConst.SEFLG_SWIEPH, event, doubleArrayOf(loc.longitude, loc.latitude, loc.altitude), 0.0, 0.0, res, StringBuffer(256))
         return if (ret >= 0) res.`val` else null
     }
 
@@ -351,7 +354,7 @@ class PanchangCalculator(private val swe: SwissEph) {
     private fun calculateNakshatraWithEnding(jd: Double, localizer: PanchangLocalizer): PanchangElement {
         fun getNakVal(tjd: Double): Double {
             val moonPos = DoubleArray(6)
-            swe.swe_calc_ut(tjd, SweConst.SE_MOON, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, moonPos, StringBuffer())
+            swe.swe_calc_ut(tjd, SweConst.SE_MOON, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, moonPos, StringBuffer(256))
             return (moonPos[0] + 360.0) % 360.0
         }
         val val1 = getNakVal(jd)
@@ -372,8 +375,8 @@ class PanchangCalculator(private val swe: SwissEph) {
     private fun calculateYogaWithEnding(jd: Double, localizer: PanchangLocalizer): PanchangElement {
         fun getYogaVal(tjd: Double): Double {
             val sun = DoubleArray(6); val moon = DoubleArray(6)
-            swe.swe_calc_ut(tjd, SweConst.SE_SUN, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, sun, StringBuffer())
-            swe.swe_calc_ut(tjd, SweConst.SE_MOON, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, moon, StringBuffer())
+            swe.swe_calc_ut(tjd, SweConst.SE_SUN, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, sun, StringBuffer(256))
+            swe.swe_calc_ut(tjd, SweConst.SE_MOON, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, moon, StringBuffer(256))
             return (sun[0] + moon[0] + 360.0) % 360.0
         }
         val val1 = getYogaVal(jd)
@@ -447,10 +450,10 @@ class PanchangCalculator(private val swe: SwissEph) {
         repeat(22) {
             val mid = (low + high) / 2.0
             if (planetId == 100) { // Ketu
-                swe.swe_calc_ut(mid, SweConst.SE_TRUE_NODE, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, pos, StringBuffer())
+                swe.swe_calc_ut(mid, SweConst.SE_TRUE_NODE, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, pos, StringBuffer(256))
                 pos[0] = (pos[0] + 180.0) % 360.0
             } else {
-                swe.swe_calc_ut(mid, planetId, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, pos, StringBuffer())
+                swe.swe_calc_ut(mid, planetId, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, pos, StringBuffer(256))
             }
             var currentDeg = pos[0]
             
@@ -480,13 +483,13 @@ class PanchangCalculator(private val swe: SwissEph) {
             val posEnd = DoubleArray(6)
             
             if (pid == 100) { // Ketu
-                swe.swe_calc_ut(startJd, SweConst.SE_TRUE_NODE, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, posStart, StringBuffer())
+                swe.swe_calc_ut(startJd, SweConst.SE_TRUE_NODE, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, posStart, StringBuffer(256))
                 posStart[0] = (posStart[0] + 180.0) % 360.0
-                swe.swe_calc_ut(endJd, SweConst.SE_TRUE_NODE, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, posEnd, StringBuffer())
+                swe.swe_calc_ut(endJd, SweConst.SE_TRUE_NODE, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, posEnd, StringBuffer(256))
                 posEnd[0] = (posEnd[0] + 180.0) % 360.0
             } else {
-                swe.swe_calc_ut(startJd, pid, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, posStart, StringBuffer())
-                swe.swe_calc_ut(endJd, pid, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, posEnd, StringBuffer())
+                swe.swe_calc_ut(startJd, pid, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, posStart, StringBuffer(256))
+                swe.swe_calc_ut(endJd, pid, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, posEnd, StringBuffer(256))
             }
 
             val rStart = floor(posStart[0] / 30.0).toInt()
@@ -520,10 +523,10 @@ class PanchangCalculator(private val swe: SwissEph) {
         val res = DoubleArray(6)
         return planets.map { pid ->
             if (pid == 100) { // Ketu
-                swe.swe_calc_ut(jd, SweConst.SE_TRUE_NODE, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, res, StringBuffer())
+                swe.swe_calc_ut(jd, SweConst.SE_TRUE_NODE, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, res, StringBuffer(256))
                 res[0] = (res[0] + 180.0) % 360.0
             } else {
-                swe.swe_calc_ut(jd, pid, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, res, StringBuffer())
+                swe.swe_calc_ut(jd, pid, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, res, StringBuffer(256))
             }
             
             val lon = (res[0] + 360.0) % 360.0
