@@ -59,7 +59,7 @@ class JsonLocalizer(private val data: LanguageData) : PanchangLocalizer {
             SweConst.SE_JUPITER -> "jupiter"
             SweConst.SE_VENUS -> "venus"
             SweConst.SE_SATURN -> "saturn"
-            SweConst.SE_MEAN_NODE -> "rahu"
+            SweConst.SE_MEAN_NODE, SweConst.SE_TRUE_NODE -> "rahu"
             100 -> "ketu" // Custom ID for Ketu as there's no SE_KETU
             else -> return "Planet $planetId"
         }

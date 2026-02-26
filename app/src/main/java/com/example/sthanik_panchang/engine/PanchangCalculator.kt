@@ -31,13 +31,11 @@ class PanchangCalculator(private val swe: SwissEph) {
         val zoneId = ZoneId.of(location.timezoneId ?: "Asia/Kolkata")
         val jd = unixTimestampToJd(timestamp)
 
-        // Delta T and GMST
         val deltaT = SweDate.getDeltaT(jd)
         val gmst = SwissLib().swe_sidtime(jd)
 
-        // Find the sunrise preceding or at the current time to get the correct Vara
         var sunriseJd = calculateSunriseSunset(jd, location, SweConst.SE_CALC_RISE)
-        if (sunriseJd > jd + 0.0001) { // Small epsilon to handle precision
+        if (sunriseJd > jd + 0.0001) {
             sunriseJd = calculateSunriseSunset(jd - 1.0, location, SweConst.SE_CALC_RISE)
         }
 
@@ -47,19 +45,15 @@ class PanchangCalculator(private val swe: SwissEph) {
         val moonriseJd = calculateMoonriseMoonset(sunriseJd, location, SweConst.SE_CALC_RISE)
         val moonsetJd = calculateMoonriseMoonset(sunriseJd, location, SweConst.SE_CALC_SET)
 
-        // Calculate Dinamana (Day Duration) and Ratrimana (Night Duration)
-        // Calculated independently using actual sunrise/sunset times to reflect solar day length variations.
         val dayDurationJd = sunsetJd - sunriseJd
         val nightDurationJd = nextSunriseJd - sunsetJd
 
         val dinamana = formatDuration(dayDurationJd)
         val ratrimana = formatDuration(nightDurationJd)
 
-        // Madhyahna and Madhyaratri
         val madhyahnaJd = (sunriseJd + sunsetJd) / 2.0
         val madhyaratriJd = (sunsetJd + nextSunriseJd) / 2.0
 
-        // Sandhya Times (Twilight)
         val nauticalDawnJd = calculateTwilight(sunriseJd - 0.1, location, SweConst.SE_CALC_RISE, SweConst.SE_BIT_NAUTIC_TWILIGHT)
         val nauticalDuskJd = calculateTwilight(sunsetJd, location, SweConst.SE_CALC_SET, SweConst.SE_BIT_NAUTIC_TWILIGHT)
 
@@ -74,7 +68,6 @@ class PanchangCalculator(private val swe: SwissEph) {
             endTimeLocal = formatLocalTime(jdToUnixTimestamp(nauticalDuskJd), zoneId)
         )
 
-        // Vedic Clock Calculation
         val sunriseUtcMs = jdToUnixTimestamp(sunriseJd)
         var elapsedSeconds = (timestamp - sunriseUtcMs) / 1000.0
         if (elapsedSeconds < 0) elapsedSeconds += 86400.0
@@ -100,12 +93,10 @@ class PanchangCalculator(private val swe: SwissEph) {
         val karana = calculateKaranaWithEnding(jd, localizer)
         val vara = calculateVara(jd, localizer)
 
-        // Sunrise Tithi for labels
         val sunriseTithi = calculateTithiWithEnding(sunriseJd, localizer, prefs.lunarMonthSystem)
         val sunriseTithiName = sunriseTithi.name
         val sunriseTithiNum = sunriseTithi.number
         
-        // Paksha logic
         val tithiValueAtSunrise = getTithiValueAt(sunriseJd)
         val sunrisePakshaNum = floor(tithiValueAtSunrise / 12.0).toInt() + 1
         val sunrisePaksha = localizer.getPakshaName(sunrisePakshaNum)
@@ -137,7 +128,6 @@ class PanchangCalculator(private val swe: SwissEph) {
         val ritu = calculateRitu(sunPos[0], localizer)
         val ayana = calculateAyana(sunPos[0], localizer)
 
-        // Year and Samvatsara Logic - Reverting to baseline commit math
         val currentAmantaMonth = calculateLunarMonthWithAdhika(jd, LunarMonthSystem.AMANTA, localizer)
         val monthNum = currentAmantaMonth.number
         val tithiValue = getTithiValueAt(jd)
@@ -161,7 +151,9 @@ class PanchangCalculator(private val swe: SwissEph) {
         val dayStartJd = floor(jd - 0.5) + 0.5
         val dayEndJd = dayStartJd + 1.0
         val julianTransits = calculateTransitsInWindow(dayStartJd, dayEndJd, zoneId, localizer)
-        val planetPositions = calculatePlanetPositions(jd, localizer)
+        
+        val currentPlanetPositions = calculatePlanetPositions(jd, localizer)
+        val sunrisePlanetPositions = calculatePlanetPositions(sunriseJd, localizer)
 
         return SthanikPanchang(
             date = getDayStartTimestamp(jdToUnixTimestamp(sunriseJd), zoneId),
@@ -209,14 +201,14 @@ class PanchangCalculator(private val swe: SwissEph) {
             vedicTime = vedicTime,
             varaTransits = varaTransits,
             julianTransits = julianTransits,
-            planetPositions = planetPositions,
+            planetPositions = currentPlanetPositions,
+            sunrisePlanetPositions = sunrisePlanetPositions,
             labels = localizer.labels,
             isCalculated = true
         )
     }
 
     private fun formatDuration(durationJd: Double): String {
-        // Round to nearest minute for display to avoid sum-to-24 visual discrepancies
         val totalMinutes = (durationJd * 1440.0).roundToInt()
         val hours = totalMinutes / 60
         val minutes = totalMinutes % 60
@@ -239,7 +231,6 @@ class PanchangCalculator(private val swe: SwissEph) {
         val rashiNext = floor(sunPosNext[0] / 30.0).toInt()
         
         val isAdhika = rashiPrev == rashiNext
-        
         val amantaIdx = (rashiPrev + 1) % 12
         
         var finalIdx = amantaIdx
@@ -332,7 +323,6 @@ class PanchangCalculator(private val swe: SwissEph) {
 
     private fun calculateSunriseSunset(jd: Double, loc: LocationData, event: Int): Double {
         val res = DblObj()
-        // Use center of the solar disc for symmetrical Dinamana/Ratrimana calculations
         val rsmi = event or SweConst.SE_BIT_DISC_CENTER
         val ret = swe.swe_rise_trans(jd, SweConst.SE_SUN, null, SweConst.SEFLG_SWIEPH, rsmi, doubleArrayOf(loc.longitude, loc.latitude, loc.altitude), 0.0, 0.0, res, StringBuffer(256))
         return if (ret >= 0) res.`val` else jd
@@ -368,7 +358,7 @@ class PanchangCalculator(private val swe: SwissEph) {
             name = localizer.getTithiName(displayNum),
             progress = (val1 % 12.0) / 12.0,
             endTimeUtc = jdToUnixTimestamp(endJd),
-            endTimeLocal = "", // Will be filled later
+            endTimeLocal = "",
             durationMinutes = durationMs / (60.0 * 1000.0)
         )
     }
@@ -468,20 +458,16 @@ class PanchangCalculator(private val swe: SwissEph) {
         var low = startJd
         var high = endJd
         val pos = DoubleArray(6)
-        // Binary search for precision up to ~0.5 seconds
         repeat(22) {
             val mid = (low + high) / 2.0
-            if (planetId == 100) { // Ketu
+            if (planetId == 100) { 
                 swe.swe_calc_ut(mid, SweConst.SE_TRUE_NODE, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, pos, StringBuffer(256))
                 pos[0] = (pos[0] + 180.0) % 360.0
             } else {
                 swe.swe_calc_ut(mid, planetId, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, pos, StringBuffer(256))
             }
             var currentDeg = pos[0]
-            
-            // Handle Aries (0°) boundary crossing logic
             if (targetDeg == 0.0 && currentDeg > 180.0) currentDeg -= 360.0
-            
             if (currentDeg < targetDeg) low = mid else high = mid
         }
         return (low + high) / 2.0
@@ -497,14 +483,14 @@ class PanchangCalculator(private val swe: SwissEph) {
         val planetIds = listOf(
             SweConst.SE_SUN, SweConst.SE_MOON, SweConst.SE_MARS, 
             SweConst.SE_MERCURY, SweConst.SE_JUPITER, SweConst.SE_VENUS, SweConst.SE_SATURN,
-            SweConst.SE_TRUE_NODE, 100 // Ketu
+            SweConst.SE_TRUE_NODE, 100 
         )
 
         planetIds.forEach { pid ->
             val posStart = DoubleArray(6)
             val posEnd = DoubleArray(6)
             
-            if (pid == 100) { // Ketu
+            if (pid == 100) { 
                 swe.swe_calc_ut(startJd, SweConst.SE_TRUE_NODE, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, posStart, StringBuffer(256))
                 posStart[0] = (posStart[0] + 180.0) % 360.0
                 swe.swe_calc_ut(endJd, SweConst.SE_TRUE_NODE, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, posEnd, StringBuffer(256))
@@ -518,7 +504,6 @@ class PanchangCalculator(private val swe: SwissEph) {
             val rEnd = floor(posEnd[0] / 30.0).toInt()
 
             if (rStart != rEnd) {
-                // Found a crossing
                 val targetDeg = (rEnd * 30.0) % 360.0
                 val tJd = findPlanetCrossingTime(startJd, endJd, pid, targetDeg)
                 val ts = jdToUnixTimestamp(tJd)
@@ -540,41 +525,49 @@ class PanchangCalculator(private val swe: SwissEph) {
         val planets = listOf(
             SweConst.SE_SUN, SweConst.SE_MOON, SweConst.SE_MARS,
             SweConst.SE_MERCURY, SweConst.SE_JUPITER, SweConst.SE_VENUS,
-            SweConst.SE_SATURN, SweConst.SE_TRUE_NODE, 100 // Ketu
+            SweConst.SE_SATURN, SweConst.SE_TRUE_NODE, 100 
         )
         val res = DoubleArray(6)
+        val serr = StringBuffer(256)
+        
         return planets.map { pid ->
-            if (pid == 100) { // Ketu
-                swe.swe_calc_ut(jd, SweConst.SE_TRUE_NODE, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, res, StringBuffer(256))
+            if (pid == 100) { 
+                swe.swe_calc_ut(jd, SweConst.SE_TRUE_NODE, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, res, serr)
                 res[0] = (res[0] + 180.0) % 360.0
             } else {
-                swe.swe_calc_ut(jd, pid, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, res, StringBuffer(256))
+                swe.swe_calc_ut(jd, pid, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, res, serr)
             }
             
-            val lon = (res[0] + 360.0) % 360.0
-            val degInRashi = lon % 30.0
+            val totalLongitude = (res[0] + 360.0) % 360.0
             
+            val rashiNum = (floor(totalLongitude / 30.0).toInt() % 12) + 1
+            val degInRashi = totalLongitude % 30.0
+            val d = floor(degInRashi).toInt()
+            val m = floor((degInRashi - d) * 60.0).toInt()
+            val s = floor(((degInRashi - d) * 60.0 - m) * 60.0).roundToInt()
+
+            val nakTotal = totalLongitude / (360.0 / 27.0)
+            val nakNum = (floor(nakTotal).toInt() % 27) + 1
+            val pada = (floor((nakTotal - floor(nakTotal)) * 4.0).toInt()) + 1
+
             PlanetPosition(
                 planetId = pid,
                 planetName = localizer.getPlanetName(pid),
-                rashiName = localizer.getRashiName(floor(lon / 30.0).toInt() + 1),
-                degrees = floor(degInRashi).toInt(),
-                minutes = floor((degInRashi - floor(degInRashi)) * 60.0).toInt(),
-                seconds = floor(((degInRashi - floor(degInRashi)) * 60.0 - floor((degInRashi - floor(degInRashi)) * 60.0)) * 60.0).toInt(),
-                longitude = lon,
+                rashiName = localizer.getRashiName(rashiNum),
+                degrees = d,
+                minutes = m,
+                seconds = s,
+                longitude = totalLongitude,
                 latitude = res[1],
                 distance = res[2],
                 longitudeSpeed = res[3],
-                formattedLongitude = formatDegrees(res[0])
+                isRetrograde = res[3] < 0 && pid != SweConst.SE_TRUE_NODE && pid != 100,
+                formattedLongitude = "%02d|%02d|%02d".format(d, m, s),
+                degreesInRashi = "%02d° %02d'".format(d, m),
+                nakshatraName = localizer.getNakshatraName(nakNum),
+                pada = pada
             )
         }
-    }
-
-    private fun formatDegrees(deg: Double): String {
-        val d = floor(deg).toInt()
-        val m = floor((deg - d) * 60.0).toInt()
-        val s = floor(((deg - d) * 60.0 - m) * 60.0).toInt()
-        return "%02d° %02d' %02d\"".format(d, m, s)
     }
 
     private fun unixTimestampToJd(timestamp: Long): Double = timestamp / 86400000.0 + 2440587.5

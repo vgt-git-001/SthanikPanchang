@@ -71,7 +71,11 @@ data class PlanetPosition(
     val latitude: Double,
     val distance: Double,
     val longitudeSpeed: Double,
-    val formattedLongitude: String // DD° MM' SS"
+    val formattedLongitude: String, // DD° MM' SS"
+    val degreesInRashi: String, // e.g. "14° 22'"
+    val nakshatraName: String,
+    val pada: Int,
+    val isRetrograde: Boolean = false
 ) : Parcelable
 
 @Serializable
@@ -133,6 +137,7 @@ data class SthanikPanchang(
     val varaTransits: List<PlanetTransit> = emptyList(),
     val julianTransits: List<PlanetTransit> = emptyList(),
     val planetPositions: List<PlanetPosition> = emptyList(),
+    val sunrisePlanetPositions: List<PlanetPosition> = emptyList(), // Added for Vara-based summary
     val labels: UiLabels = UiLabels(), // Added for translations
     val isCalculated: Boolean = false
 ) : Parcelable
@@ -185,7 +190,8 @@ data class UiLabels(
     val samvatsara: String = "Samvatsara",
     val gregorianDate: String = "Gregorian Date",
     val rashiPravesha: String = "Rashi Pravesha",
-    val astronomicalData: String = "Astronomical Data"
+    val astronomicalData: String = "Astronomical Data",
+    val planetsSummary: String = "Planet Positions"
 ) : Parcelable
 
 @Serializable
@@ -226,6 +232,7 @@ enum class PanchangCardId {
     YOGA,
     KARANA,
     PRAHARA,
+    PLANETS_SUMMARY,
     MUHURTA,
     SANDHYA_TIMES,
     WESTERN_CALENDAR,
@@ -259,6 +266,7 @@ data class AppPreferences(
         PanchangCardId.YOGA,
         PanchangCardId.KARANA,
         PanchangCardId.PRAHARA,
+        PanchangCardId.PLANETS_SUMMARY,
         PanchangCardId.ALERT_HEALTH,
         PanchangCardId.MUHURTA,
         PanchangCardId.SANDHYA_TIMES,
@@ -302,6 +310,7 @@ enum class SettingsDialogType {
     CALCULATION,
     NOTIFICATIONS,
     JULIAN_DETAIL,
+    PLANETS_DETAIL,
     CUSTOMIZE_HOME
 }
 

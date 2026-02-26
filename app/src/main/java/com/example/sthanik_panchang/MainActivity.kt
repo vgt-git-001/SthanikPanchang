@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.TrendingFlat
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -61,6 +62,7 @@ import com.example.sthanik_panchang.localization.LocalizerFactory
 import com.example.sthanik_panchang.localization.PanchangLocalizer
 import com.example.sthanik_panchang.model.*
 import com.example.sthanik_panchang.theme.SthanikPanchangTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import swisseph.SweConst
 import java.time.Instant
@@ -278,7 +280,8 @@ fun PanchangScreen(
                             isTodaySelected = isTodaySelected,
                             onSelectDate = { showDatePicker = true },
                             onResetToday = { viewModel.updateSelectedDate(System.currentTimeMillis()) },
-                            onClickJulian = { activeDialog = SettingsDialogType.JULIAN_DETAIL }
+                            onClickJulian = { activeDialog = SettingsDialogType.JULIAN_DETAIL },
+                            onClickPlanets = { activeDialog = SettingsDialogType.PLANETS_DETAIL }
                         )
                     } else {
                         Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
@@ -313,6 +316,12 @@ fun PanchangScreen(
                 JulianDetailScreen(pToUse, localizer, uiState.preferences, uiState.location?.timezoneId ?: "Asia/Kolkata", { showDatePicker = true }, { activeDialog = null })
             }
         }
+        SettingsDialogType.PLANETS_DETAIL -> {
+            val pToUse = uiState.todayPanchang
+            if (pToUse != null) {
+                PlanetsDetailScreen(pToUse, localizer, { activeDialog = null })
+            }
+        }
         SettingsDialogType.CUSTOMIZE_HOME -> CustomizeHomeDialog(uiState.preferences, { viewModel.updateHomeCardOrder(it) }, { activeDialog = null })
         null -> {}
     }
@@ -326,6 +335,7 @@ fun CustomizeHomeDialog(preferences: AppPreferences, onUpdateOrder: (List<Pancha
         val list = currentOrder.toMutableList()
         if (PanchangCardId.VEDIC_CLOCK !in list) list.add(1, PanchangCardId.VEDIC_CLOCK)
         if (PanchangCardId.ALERT_HEALTH !in list) list.add(PanchangCardId.ALERT_HEALTH)
+        if (PanchangCardId.PLANETS_SUMMARY !in list) list.add(PanchangCardId.PLANETS_SUMMARY)
         list
     }
 
@@ -355,17 +365,19 @@ fun PanchangDisplay(
     isTodaySelected: Boolean,
     onSelectDate: () -> Unit,
     onResetToday: () -> Unit,
-    onClickJulian: () -> Unit
+    onClickJulian: () -> Unit,
+    onClickPlanets: () -> Unit
 ) {
     val config = LocalConfiguration.current
     val gridCols = if (config.screenWidthDp < 600) 2 else 4
-    val gridIds = setOf(PanchangCardId.TITHI, PanchangCardId.NAKSHATRA, PanchangCardId.YOGA, PanchangCardId.KARANA, PanchangCardId.PRAHARA, PanchangCardId.ALERT_HEALTH)
+    val gridIds = setOf(PanchangCardId.TITHI, PanchangCardId.NAKSHATRA, PanchangCardId.YOGA, PanchangCardId.KARANA, PanchangCardId.PRAHARA, PanchangCardId.ALERT_HEALTH, PanchangCardId.PLANETS_SUMMARY)
 
     val cardOrder = remember(prefs.homeCardOrder) {
         val list = prefs.homeCardOrder.toMutableList()
         if (PanchangCardId.VEDIC_CLOCK !in list) list.add(1, PanchangCardId.VEDIC_CLOCK)
         if (PanchangCardId.ALERT_HEALTH !in list) list.add(PanchangCardId.ALERT_HEALTH)
         if (PanchangCardId.PRAHARA !in list) list.add(PanchangCardId.PRAHARA)
+        if (PanchangCardId.PLANETS_SUMMARY !in list) list.add(PanchangCardId.PLANETS_SUMMARY)
         list
     }
 
@@ -378,12 +390,12 @@ fun PanchangDisplay(
                 var j = i
                 while (j < cardOrder.size && cardOrder[j] in gridIds && batch.size < gridCols) { batch.add(cardOrder[j]); j++ }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    batch.forEach { bid -> PanchangCardDispatcher(bid, todayPanchang, selectedPanchang, localizer, timezoneId, prefs, isTodaySelected, onSelectDate, onResetToday, onClickJulian, Modifier.weight(1f)) }
+                    batch.forEach { bid -> PanchangCardDispatcher(bid, todayPanchang, selectedPanchang, localizer, timezoneId, prefs, isTodaySelected, onSelectDate, onResetToday, onClickJulian, onClickPlanets, Modifier.weight(1f)) }
                     repeat(gridCols - batch.size) { Spacer(Modifier.weight(1f)) }
                 }
                 i = j
             } else {
-                PanchangCardDispatcher(id, todayPanchang, selectedPanchang, localizer, timezoneId, prefs, isTodaySelected, onSelectDate, onResetToday, onClickJulian, Modifier.fillMaxWidth())
+                PanchangCardDispatcher(id, todayPanchang, selectedPanchang, localizer, timezoneId, prefs, isTodaySelected, onSelectDate, onResetToday, onClickJulian, onClickPlanets, Modifier.fillMaxWidth())
                 i++
             }
         }
@@ -402,6 +414,7 @@ fun PanchangCardDispatcher(
     onSelectDate: () -> Unit,
     onResetToday: () -> Unit,
     onClickJulian: () -> Unit,
+    onClickPlanets: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     when (id) {
@@ -417,6 +430,7 @@ fun PanchangCardDispatcher(
                 M3GridCard(todayPanchang.labels.currentPrahara, cp.name, cp.endTimeLocal, cp.progress.toFloat(), localizer, modifier)
             } else Spacer(modifier)
         }
+        PanchangCardId.PLANETS_SUMMARY -> PlanetsSummaryCard(todayPanchang, localizer, onClickPlanets, modifier)
         PanchangCardId.MUHURTA -> MuhurtaCard(todayPanchang, localizer, modifier)
         PanchangCardId.SANDHYA_TIMES -> SandhyaTimesCard(todayPanchang, localizer, modifier)
         PanchangCardId.WESTERN_CALENDAR -> GregorianDetailsCard(selectedPanchang, localizer, timezoneId, isTodaySelected, onSelectDate, onResetToday, onClickJulian, modifier)
@@ -1154,9 +1168,34 @@ fun JulianDetailScreen(panchang: SthanikPanchang, localizer: PanchangLocalizer, 
                     item { Spacer(Modifier.height(8.dp)) }
                     item { Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(MaterialTheme.colorScheme.primaryContainer)) { Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) { Text(formatFullDate(panchang.date, timezoneId), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary); Spacer(Modifier.height(8.dp)); Text("${panchang.vara.name}, ${panchang.lunarMonth}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center); Text("${panchang.paksha} ${panchang.tithi.name}", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center); Spacer(Modifier.height(12.dp)); val yrL = if (prefs.yearSystem == YearSystem.VIKRAM) panchang.labels.vikram else panchang.labels.shaka; val yrV = if (prefs.yearSystem == YearSystem.VIKRAM) panchang.vikramSamvat else panchang.shakaSamvat; Text("$yrL ${localizer.formatNumber(yrV)} • ${panchang.samvatsara}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(0.8f), textAlign = TextAlign.Center); Spacer(Modifier.height(16.dp)); HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(0.1f)); Spacer(Modifier.height(16.dp)); Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { TimeDisplaySmall(panchang.labels.sunrise, localizer.formatNumber(formatTime(panchang.sunrise, timezoneId))); TimeDisplaySmall(panchang.labels.sunset, localizer.formatNumber(formatTime(panchang.sunset, timezoneId))) }; Spacer(Modifier.height(12.dp)); Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { if (panchang.moonrise != null) { TimeDisplaySmall(panchang.labels.moonrise, localizer.formatNumber(formatTime(panchang.moonrise, timezoneId))) }; if (panchang.moonset != null) { TimeDisplaySmall(panchang.labels.moonset, localizer.formatNumber(formatTime(panchang.moonset, timezoneId))) } } } } }
                     item { CardSection("Panchanga") { Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { val prev = if (panchang.vara.number == 1) 7 else panchang.vara.number - 1; TransitionItem("Vara Transition", localizer.getVaraName(prev), panchang.vara.name, formatTime(panchang.sunrise, timezoneId), localizer); TransitionItem("Tithi Ends", panchang.tithi.name, localizer.getTithiName((panchang.tithi.number % 30) + 1), panchang.tithi.endTimeLocal, localizer); TransitionItem("Nakshatra Ends", panchang.nakshatra.name, localizer.getNakshatraName((panchang.nakshatra.number % 27) + 1), panchang.nakshatra.endTimeLocal, localizer); TransitionItem("Yoga Ends", panchang.yoga.name, localizer.getYogaName((panchang.yoga.number % 27) + 1), panchang.yoga.endTimeLocal, localizer); TransitionItem("Karana Ends", panchang.karana.name, localizer.getKaranaName((panchang.karana.number % 60) + 1), panchang.karana.endTimeLocal, localizer) } } }
+                    
                     item { Text("Planet Positions & Transits", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
-                    val pids = listOf(SweConst.SE_SUN, SweConst.SE_MOON, SweConst.SE_MARS, SweConst.SE_MERCURY, SweConst.SE_JUPITER, SweConst.SE_VENUS, SweConst.SE_SATURN, SweConst.SE_TRUE_NODE, 100)
-                    items(pids) { pid -> val tr = panchang.julianTransits.find { it.planetId == pid }; val pos = panchang.planetPositions.find { it.planetId == pid }; if (tr != null) TransitDetailCard(tr, localizer) else if (pos != null) PlanetPositionSimpleCard(pos) }
+                    
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                            shape = RoundedCornerShape(28.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                                val pids = listOf(SweConst.SE_SUN, SweConst.SE_MOON, SweConst.SE_MARS, SweConst.SE_MERCURY, SweConst.SE_JUPITER, SweConst.SE_VENUS, SweConst.SE_SATURN, SweConst.SE_TRUE_NODE, 100)
+                                pids.forEachIndexed { index, pid ->
+                                    val tr = panchang.julianTransits.find { it.planetId == pid }
+                                    val pos = panchang.planetPositions.find { it.planetId == pid }
+                                    if (pos != null) {
+                                        PlanetUniformRow(pos, tr, localizer)
+                                        if (index < pids.size - 1) {
+                                            HorizontalDivider(
+                                                thickness = 0.5.dp,
+                                                color = MaterialTheme.colorScheme.outlineVariant,
+                                                modifier = Modifier.padding(horizontal = 16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     item { Spacer(Modifier.height(24.dp)) }
                 }
             }
@@ -1169,63 +1208,6 @@ fun TimeDisplaySmall(label: String, time: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(0.7f))
         Text(time, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-    }
-}
-
-@Composable
-fun TransitDetailCard(transit: PlanetTransit, localizer: PanchangLocalizer) {
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        tonalElevation = 2.dp,
-        color = MaterialTheme.colorScheme.tertiaryContainer,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = transit.planetName,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer
-                )
-                Surface(
-                    color = MaterialTheme.colorScheme.tertiary,
-                    shape = MaterialTheme.shapes.small
-                ) {
-                    Text(
-                        text = localizer.formatNumber(transit.transitionTimeLocal),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onTertiary
-                    )
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "Transit: ${transit.fromRashi} -> ${transit.toRashi}",
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.ExtraBold,
-                color = MaterialTheme.colorScheme.onTertiaryContainer
-            )
-        }
-    }
-}
-
-@Composable
-fun PlanetPositionSimpleCard(pos: PlanetPosition) {
-    Surface(shape = MaterialTheme.shapes.large, tonalElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column {
-                Text(pos.planetName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                Text(pos.rashiName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
-            }
-            Text("${pos.degrees}° ${pos.minutes}' ${pos.seconds}\"", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
-        }
     }
 }
 
@@ -1253,7 +1235,7 @@ fun CardSection(title: String, actions: @Composable () -> Unit = {}, content: @C
     Surface(shape = RoundedCornerShape(28.dp), tonalElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 actions()
             }
             Spacer(modifier = Modifier.height(16.dp))
@@ -1266,4 +1248,181 @@ fun formatFullDate(timestamp: Long, timezoneId: String): String {
     return Instant.ofEpochMilli(timestamp)
         .atZone(TimeUtils.getSafeZoneId(timezoneId))
         .format(DateTimeFormatter.ofPattern("EEE, dd MMM yyyy"))
+}
+
+@Composable
+fun PlanetsSummaryCard(panchang: SthanikPanchang, localizer: PanchangLocalizer, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    var planetIndex by remember { mutableIntStateOf(0) }
+    val planets = panchang.planetPositions.filter { it.planetId != 100 } 
+
+    LaunchedEffect(planets) {
+        if (planets.isNotEmpty()) {
+            while (true) {
+                delay(3000)
+                planetIndex = (planetIndex + 1) % planets.size
+            }
+        }
+    }
+
+    Card(
+        modifier = modifier.aspectRatio(1f).clickable { onClick() },
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = RoundedCornerShape(28.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp).fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+            Text(panchang.labels.planetsSummary.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, letterSpacing = 1.sp)
+            
+            if (planets.isNotEmpty()) {
+                val currentPlanet = planets[planetIndex]
+                AnimatedContent(
+                    targetState = currentPlanet,
+                    transitionSpec = { fadeIn(tween(500)) togetherWith fadeOut(tween(500)) },
+                    label = "PlanetCycle"
+                ) { planet ->
+                    Column {
+                        Text(planet.planetName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text("${planet.rashiName} • ${planet.nakshatraName}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
+                        Spacer(Modifier.height(4.dp))
+                        Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = RoundedCornerShape(8.dp)) {
+                            Text(
+                                text = localizer.formatNumber("${planet.degrees}° ${planet.minutes}'"),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+                        }
+                    }
+                }
+            }
+            
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Icon(Icons.Default.OpenInFull, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PlanetsDetailScreen(panchang: SthanikPanchang, localizer: PanchangLocalizer, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Scaffold(
+                topBar = {
+                    CenterAlignedTopAppBar(
+                        title = { Text(panchang.labels.planetsSummary) },
+                        navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, null) } }
+                    )
+                }
+            ) { padding ->
+                LazyColumn(modifier = Modifier.padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    item {
+                        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(MaterialTheme.colorScheme.primaryContainer)) {
+                            Column(Modifier.padding(16.dp)) {
+                                Text("Daily Planetary Overview", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text("Current planetary positions and upcoming Rashi Pravesha transitions.", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                            shape = RoundedCornerShape(28.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                                panchang.planetPositions.forEachIndexed { index, pos ->
+                                    val transit = panchang.varaTransits.find { it.planetId == pos.planetId }
+                                    PlanetUniformRow(pos, transit, localizer)
+                                    if (index < panchang.planetPositions.size - 1) {
+                                        HorizontalDivider(
+                                            thickness = 0.5.dp, 
+                                            color = MaterialTheme.colorScheme.outlineVariant,
+                                            modifier = Modifier.padding(horizontal = 16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    
+                    item { Spacer(Modifier.height(24.dp)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PlanetUniformRow(
+    planet: PlanetPosition,
+    transit: PlanetTransit? = null,
+    localizer: PanchangLocalizer
+) {
+    ListItem(
+        headlineContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = planet.planetName,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                if (planet.isRetrograde) {
+                    Text(
+                        text = " (R)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(start = 4.dp)
+                    )
+                }
+            }
+        },
+        supportingContent = {
+            Text(
+                text = "${planet.nakshatraName} (${localizer.formatNumber(planet.pada)})",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline
+            )
+        },
+        trailingContent = {
+            Column(horizontalAlignment = Alignment.End) {
+                if (transit != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = transit.fromRashi,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.TrendingFlat,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp).padding(horizontal = 4.dp),
+                            tint = MaterialTheme.colorScheme.outline
+                        )
+                        Text(
+                            text = transit.toRashi,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Text(
+                        text = "at ${localizer.formatNumber(transit.transitionTimeLocal)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                } else {
+                    Text(
+                        text = "${localizer.formatNumber(planet.degreesInRashi)} ${planet.rashiName}",
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.End
+                    )
+                }
+            }
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+    )
 }
