@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -52,6 +53,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.sthanik_panchang.engine.TimeUtils
 import com.example.sthanik_panchang.localization.LocalizerFactory
@@ -423,39 +426,53 @@ fun PanchangCardDispatcher(
 
 @Composable
 fun NotificationHealthTile(context: Context, modifier: Modifier = Modifier) {
-    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-    val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+    var refreshCounter by remember { mutableIntStateOf(0) }
 
-    // 1. Check Exact Alarm Permission (Android 12+)
-    val hasExactAlarmPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        alarmManager.canScheduleExactAlarms()
-    } else true
-
-    // 2. Check Global Notification Permission
-    val areNotificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
-
-    // 3. Check Battery Optimization (Checking for 'Restricted' mode)
-    val isIgnoringBatteryOptimizations = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-        powerManager.isIgnoringBatteryOptimizations(context.packageName)
-    } else true
-
-    // 4. Check if DND is potentially blocking
-    val filterState = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-        notificationManager.currentInterruptionFilter
-    } else NotificationManager.INTERRUPTION_FILTER_ALL
-    val isDndActive = filterState != NotificationManager.INTERRUPTION_FILTER_ALL
-
-    // Determine Health Status
-    val healthStatus = when {
-        !areNotificationsEnabled -> HealthState.ERROR_NOTIF_DISABLED
-        !hasExactAlarmPermission -> HealthState.ERROR_EXACT_ALARM_DENIED
-        !isIgnoringBatteryOptimizations -> HealthState.WARNING_BATTERY_RESTRICTED
-        isDndActive -> HealthState.INFO_DND_ACTIVE
-        else -> HealthState.PERFECT
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                refreshCounter++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // UI Rendering
+    val healthStatus = remember(refreshCounter) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+        val areNotifsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+        val canScheduleExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            alarmManager.canScheduleExactAlarms()
+        } else true
+
+        val isIgnoringBattery = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            powerManager.isIgnoringBatteryOptimizations(context.packageName)
+        } else true
+
+        val isRestricted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val usageStatsManager = context.getSystemService(Context.USAGE_STATS_SERVICE) as? android.app.usage.UsageStatsManager
+            val bucket = usageStatsManager?.appStandbyBucket ?: 0
+            bucket == 45 // STANDBY_BUCKET_RESTRICTED
+        } else false
+
+        val isDndActive = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            notificationManager.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
+        } else false
+
+        when {
+            !areNotifsEnabled -> HealthState.ERROR_NOTIF_DISABLED
+            !canScheduleExact -> HealthState.ERROR_EXACT_ALARM_DENIED
+            isRestricted || !isIgnoringBattery -> HealthState.WARNING_BATTERY_RESTRICTED
+            isDndActive -> HealthState.INFO_DND_ACTIVE
+            else -> HealthState.PERFECT
+        }
+    }
+
     Card(
         modifier = modifier
             .aspectRatio(1f),
@@ -532,32 +549,39 @@ fun getHealthMessage(state: HealthState): String = when(state) {
 }
 
 fun handleHealthFix(context: Context, state: HealthState) {
-    when(state) {
+    val intent = when(state) {
         HealthState.ERROR_NOTIF_DISABLED -> {
-            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
                 putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
             }
-            context.startActivity(intent)
         }
         HealthState.ERROR_EXACT_ALARM_DENIED -> {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
                     data = Uri.parse("package:${context.packageName}")
                 }
-                context.startActivity(intent)
-            }
+            } else null
         }
         HealthState.WARNING_BATTERY_RESTRICTED -> {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                context.startActivity(intent)
-            }
+                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            } else null
         }
         HealthState.INFO_DND_ACTIVE -> {
-            val intent = Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
-            context.startActivity(intent)
+            Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
         }
-        else -> {}
+        else -> null
+    }
+
+    try {
+        intent?.let { context.startActivity(it) }
+    } catch (e: Exception) {
+        // Fallback to general app settings if specific intent fails
+        try {
+            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.parse("package:${context.packageName}")
+            })
+        } catch (ex: Exception) {}
     }
 }
 
