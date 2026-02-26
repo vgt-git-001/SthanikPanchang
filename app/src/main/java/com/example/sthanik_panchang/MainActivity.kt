@@ -2,6 +2,7 @@ package com.example.sthanik_panchang
 
 import android.Manifest
 import android.app.AlarmManager
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -27,7 +28,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -37,13 +37,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,13 +58,10 @@ import com.example.sthanik_panchang.localization.LocalizerFactory
 import com.example.sthanik_panchang.localization.PanchangLocalizer
 import com.example.sthanik_panchang.model.*
 import com.example.sthanik_panchang.theme.SthanikPanchangTheme
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import swisseph.SweConst
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 
@@ -76,7 +73,7 @@ class MainActivity : ComponentActivity() {
     ) { permissions ->
         val fineLocationGranted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] ?: false
         val coarseLocationGranted = permissions[Manifest.permission.ACCESS_COARSE_LOCATION] ?: false
-        
+
         val granted = fineLocationGranted || coarseLocationGranted
         onPermissionsResult?.invoke(granted)
     }
@@ -87,7 +84,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val viewModel: PanchangViewModel = viewModel()
             val uiState by viewModel.uiState.collectAsState()
-            
+
             SthanikPanchangTheme(languageScript = uiState.preferences.languageScript) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -122,7 +119,7 @@ fun PanchangScreen(
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     var cityName by remember { mutableStateOf("Locating...") }
-    
+
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var activeDialog by remember { mutableStateOf<SettingsDialogType?>(null) }
@@ -268,7 +265,7 @@ fun PanchangScreen(
                             val todayLocalDate = LocalDate.now(zone)
                             selectedLocalDate == todayLocalDate
                         }
-                        
+
                         PanchangDisplay(
                             todayPanchang = uiState.todayPanchang!!,
                             selectedPanchang = uiState.selectedPanchang ?: uiState.todayPanchang!!,
@@ -321,7 +318,7 @@ fun PanchangScreen(
 @Composable
 fun CustomizeHomeDialog(preferences: AppPreferences, onUpdateOrder: (List<PanchangCardId>) -> Unit, onDismiss: () -> Unit) {
     var currentOrder by remember { mutableStateOf(preferences.homeCardOrder) }
-    
+
     val displayList = remember(currentOrder) {
         val list = currentOrder.toMutableList()
         if (PanchangCardId.VEDIC_CLOCK !in list) list.add(1, PanchangCardId.VEDIC_CLOCK)
@@ -332,8 +329,8 @@ fun CustomizeHomeDialog(preferences: AppPreferences, onUpdateOrder: (List<Pancha
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Customize Home") }, text = {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             itemsIndexed(displayList) { index, id ->
-                ListItem(headlineContent = { 
-                    Text(id.name.replace("_", " ").lowercase().capitalizeWords()) 
+                ListItem(headlineContent = {
+                    Text(id.name.replace("_", " ").lowercase().capitalizeWords())
                 }, trailingContent = {
                     Row {
                         IconButton({ val newList = displayList.toMutableList(); val item = newList.removeAt(index); newList.add(index - 1, item); currentOrder = newList }, enabled = index > 0) { Icon(Icons.Default.ExpandLess, null) }
@@ -349,8 +346,8 @@ fun CustomizeHomeDialog(preferences: AppPreferences, onUpdateOrder: (List<Pancha
 fun PanchangDisplay(
     todayPanchang: SthanikPanchang,
     selectedPanchang: SthanikPanchang,
-    timezoneId: String, 
-    localizer: PanchangLocalizer, 
+    timezoneId: String,
+    localizer: PanchangLocalizer,
     prefs: AppPreferences,
     isTodaySelected: Boolean,
     onSelectDate: () -> Unit,
@@ -360,7 +357,7 @@ fun PanchangDisplay(
     val config = LocalConfiguration.current
     val gridCols = if (config.screenWidthDp < 600) 2 else 4
     val gridIds = setOf(PanchangCardId.TITHI, PanchangCardId.NAKSHATRA, PanchangCardId.YOGA, PanchangCardId.KARANA, PanchangCardId.PRAHARA, PanchangCardId.ALERT_HEALTH)
-    
+
     val cardOrder = remember(prefs.homeCardOrder) {
         val list = prefs.homeCardOrder.toMutableList()
         if (PanchangCardId.VEDIC_CLOCK !in list) list.add(1, PanchangCardId.VEDIC_CLOCK)
@@ -392,16 +389,16 @@ fun PanchangDisplay(
 
 @Composable
 fun PanchangCardDispatcher(
-    id: PanchangCardId, 
-    todayPanchang: SthanikPanchang, 
-    selectedPanchang: SthanikPanchang, 
-    localizer: PanchangLocalizer, 
-    timezoneId: String, 
-    prefs: AppPreferences, 
-    isTodaySelected: Boolean, 
-    onSelectDate: () -> Unit, 
-    onResetToday: () -> Unit, 
-    onClickJulian: () -> Unit, 
+    id: PanchangCardId,
+    todayPanchang: SthanikPanchang,
+    selectedPanchang: SthanikPanchang,
+    localizer: PanchangLocalizer,
+    timezoneId: String,
+    prefs: AppPreferences,
+    isTodaySelected: Boolean,
+    onSelectDate: () -> Unit,
+    onResetToday: () -> Unit,
+    onClickJulian: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     when (id) {
@@ -427,61 +424,140 @@ fun PanchangCardDispatcher(
 @Composable
 fun NotificationHealthTile(context: Context, modifier: Modifier = Modifier) {
     val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+
+    // 1. Check Exact Alarm Permission (Android 12+)
     val hasExactAlarmPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         alarmManager.canScheduleExactAlarms()
     } else true
-    
-    val isNotificationEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
-    val allGood = hasExactAlarmPermission && isNotificationEnabled
 
+    // 2. Check Global Notification Permission
+    val areNotificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+    // 3. Check Battery Optimization (Checking for 'Restricted' mode)
+    val isIgnoringBatteryOptimizations = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        powerManager.isIgnoringBatteryOptimizations(context.packageName)
+    } else true
+
+    // 4. Check if DND is potentially blocking
+    val filterState = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        notificationManager.currentInterruptionFilter
+    } else NotificationManager.INTERRUPTION_FILTER_ALL
+    val isDndActive = filterState != NotificationManager.INTERRUPTION_FILTER_ALL
+
+    // Determine Health Status
+    val healthStatus = when {
+        !areNotificationsEnabled -> HealthState.ERROR_NOTIF_DISABLED
+        !hasExactAlarmPermission -> HealthState.ERROR_EXACT_ALARM_DENIED
+        !isIgnoringBatteryOptimizations -> HealthState.WARNING_BATTERY_RESTRICTED
+        isDndActive -> HealthState.INFO_DND_ACTIVE
+        else -> HealthState.PERFECT
+    }
+
+    // UI Rendering
     Card(
         modifier = modifier
-            .aspectRatio(1f)
-            .clickable {
-                if (!hasExactAlarmPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
-                        data = Uri.parse("package:${context.packageName}")
-                    }
-                    context.startActivity(intent)
-                } else if (!isNotificationEnabled) {
-                    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                    }
-                    context.startActivity(intent)
-                }
-            },
+            .aspectRatio(1f),
         colors = CardDefaults.cardColors(
-            containerColor = if (allGood) MaterialTheme.colorScheme.surfaceContainerHigh 
-                             else MaterialTheme.colorScheme.errorContainer
+            containerColor = when(healthStatus) {
+                HealthState.PERFECT -> MaterialTheme.colorScheme.primaryContainer
+                HealthState.WARNING_BATTERY_RESTRICTED, HealthState.INFO_DND_ACTIVE -> Color(0xFFFFF9C4) // Amber/Yellow
+                else -> MaterialTheme.colorScheme.errorContainer
+            }
         ),
         shape = RoundedCornerShape(28.dp)
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(12.dp).fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
                 text = "ALERT HEALTH",
                 style = MaterialTheme.typography.labelSmall,
-                color = if (allGood) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                color = if (healthStatus == HealthState.PERFECT) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 letterSpacing = 1.sp
             )
-            Column {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(
-                    imageVector = if (allGood) Icons.Default.CheckCircle else Icons.Default.Error,
+                    imageVector = when(healthStatus) {
+                        HealthState.PERFECT -> Icons.Default.CheckCircle
+                        HealthState.WARNING_BATTERY_RESTRICTED -> Icons.Default.BatteryAlert
+                        HealthState.INFO_DND_ACTIVE -> Icons.Default.DoNotDisturbOn
+                        else -> Icons.Default.Error
+                    },
                     contentDescription = null,
-                    tint = if (allGood) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                    tint = when(healthStatus) {
+                        HealthState.PERFECT -> MaterialTheme.colorScheme.primary
+                        HealthState.WARNING_BATTERY_RESTRICTED, HealthState.INFO_DND_ACTIVE -> Color(0xFFFBC02D) // Darker Yellow
+                        else -> MaterialTheme.colorScheme.error
+                    },
                     modifier = Modifier.size(32.dp)
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    text = if (allGood) "Active" else "Limited",
-                    style = MaterialTheme.typography.titleMedium,
+                    text = getHealthMessage(healthStatus),
+                    style = MaterialTheme.typography.labelSmall,
+                    textAlign = TextAlign.Center,
                     fontWeight = FontWeight.Bold,
-                    color = if (allGood) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onErrorContainer
+                    lineHeight = 12.sp
+                )
+            }
+            if (healthStatus != HealthState.PERFECT) {
+                TextButton(
+                    onClick = { handleHealthFix(context, healthStatus) },
+                    modifier = Modifier.height(32.dp),
+                    contentPadding = PaddingValues(0.dp)
+                ) {
+                    Text("FIX NOW", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold)
+                }
+            } else {
+                Text(
+                    "All Systems Active",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.6f)
                 )
             }
         }
+    }
+}
+
+fun getHealthMessage(state: HealthState): String = when(state) {
+    HealthState.PERFECT -> "Active"
+    HealthState.ERROR_NOTIF_DISABLED -> "Notifications Blocked"
+    HealthState.ERROR_EXACT_ALARM_DENIED -> "Alarms Restricted"
+    HealthState.WARNING_BATTERY_RESTRICTED -> "Battery Restricted"
+    HealthState.INFO_DND_ACTIVE -> "DND Mode Active"
+}
+
+fun handleHealthFix(context: Context, state: HealthState) {
+    when(state) {
+        HealthState.ERROR_NOTIF_DISABLED -> {
+            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            }
+            context.startActivity(intent)
+        }
+        HealthState.ERROR_EXACT_ALARM_DENIED -> {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                    data = Uri.parse("package:${context.packageName}")
+                }
+                context.startActivity(intent)
+            }
+        }
+        HealthState.WARNING_BATTERY_RESTRICTED -> {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                context.startActivity(intent)
+            }
+        }
+        HealthState.INFO_DND_ACTIVE -> {
+            val intent = Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+            context.startActivity(intent)
+        }
+        else -> {}
     }
 }
 
@@ -532,6 +608,19 @@ fun VaraHeroCard(panchang: SthanikPanchang, localizer: PanchangLocalizer, timezo
                 Column(modifier = Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), Arrangement.SpaceAround) { SummaryInfoItem(labels.sunRashi, panchang.sunRashi, true); SummaryInfoItem(labels.moonRashi, panchang.moonRashi, true) }
                     Row(modifier = Modifier.fillMaxWidth(), Arrangement.SpaceAround) { SummaryInfoItem(labels.ayana, panchang.ayana, true); SummaryInfoItem(labels.ritu, panchang.ritu, true) }
+
+                    panchang.rahuKaalam?.let {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.05f), modifier = Modifier.padding(horizontal = 32.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), Arrangement.SpaceAround) {
+                            SummaryInfoItem(labels.rahuKaalam, localizer.formatNumber("${it.startTimeLocal} - ${it.endTimeLocal}"), true)
+                        }
+                    }
+                    if (panchang.yamaganda != null || panchang.gulikaKaalam != null) {
+                        Row(modifier = Modifier.fillMaxWidth(), Arrangement.SpaceAround) {
+                            panchang.yamaganda?.let { SummaryInfoItem(labels.yamaganda, localizer.formatNumber("${it.startTimeLocal} - ${it.endTimeLocal}"), true) }
+                            panchang.gulikaKaalam?.let { SummaryInfoItem(labels.gulikaKaalam, localizer.formatNumber("${it.startTimeLocal} - ${it.endTimeLocal}"), true) }
+                        }
+                    }
                 }
             }
         }
@@ -788,12 +877,12 @@ fun CalculationSettingsDialog(ayan: AyanamsaType, lun: LunarMonthSystem, yr: Yea
             // 1. Year System (Top)
             Text("Year System", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             YearSystem.entries.forEach { s ->
-                Row(Modifier.fillMaxWidth().clickable { 
+                Row(Modifier.fillMaxWidth().clickable {
                     onY(s)
                     if (s == YearSystem.SHAKA) onL(LunarMonthSystem.AMANTA)
                     else if (s == YearSystem.VIKRAM) onL(LunarMonthSystem.PURNIMANTA)
                 }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(yr == s, { 
+                    RadioButton(yr == s, {
                         onY(s)
                         if (s == YearSystem.SHAKA) onL(LunarMonthSystem.AMANTA)
                         else if (s == YearSystem.VIKRAM) onL(LunarMonthSystem.PURNIMANTA)
@@ -802,9 +891,9 @@ fun CalculationSettingsDialog(ayan: AyanamsaType, lun: LunarMonthSystem, yr: Yea
                     Text(s.name.lowercase().capitalizeWords())
                 }
             }
-            
+
             HorizontalDivider()
-            
+
             // 2. Lunar Month System
             Column {
                 Text("Lunar Month System", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
@@ -822,9 +911,9 @@ fun CalculationSettingsDialog(ayan: AyanamsaType, lun: LunarMonthSystem, yr: Yea
                     modifier = Modifier.padding(start = 32.dp, top = 2.dp)
                 )
             }
-            
+
             HorizontalDivider()
-            
+
             // 3. Ayanamsa (Last)
             Text("Ayanamsa", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             AyanamsaType.entries.forEach { t ->
@@ -963,7 +1052,7 @@ fun CustomCombinationEditor(combination: CustomCombination, localizer: PanchangL
     var vara by remember { mutableStateOf(combination.vara) }
     var yoga by remember { mutableStateOf(combination.yoga) }
     var karana by remember { mutableStateOf(combination.karana) }
-    
+
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (combination.name.isBlank()) "New Combination" else "Edit Combination") }, text = {
         Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             OutlinedTextField(name, { name = it }, label = { Text("Name") }, modifier = Modifier.fillMaxWidth())

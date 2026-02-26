@@ -40,18 +40,18 @@ class PanchangCalculator(private val swe: SwissEph) {
         if (sunriseJd > jd + 0.0001) { // Small epsilon to handle precision
             sunriseJd = calculateSunriseSunset(jd - 1.0, location, SweConst.SE_CALC_RISE)
         }
-        
+
         val sunsetJd = calculateSunriseSunset(sunriseJd, location, SweConst.SE_CALC_SET)
         val nextSunriseJd = calculateSunriseSunset(sunsetJd, location, SweConst.SE_CALC_RISE)
-        
+
         val moonriseJd = calculateMoonriseMoonset(sunriseJd, location, SweConst.SE_CALC_RISE)
         val moonsetJd = calculateMoonriseMoonset(sunriseJd, location, SweConst.SE_CALC_SET)
 
         // Calculate Dinamana (Day Duration) and Ratrimana (Night Duration)
-        // To ensure the total is exactly 24 hours, we complement the day duration.
+        // Calculated independently using actual sunrise/sunset times to reflect solar day length variations.
         val dayDurationJd = sunsetJd - sunriseJd
-        val nightDurationJd = 1.0 - dayDurationJd
-        
+        val nightDurationJd = nextSunriseJd - sunsetJd
+
         val dinamana = formatDuration(dayDurationJd)
         val ratrimana = formatDuration(nightDurationJd)
 
@@ -216,9 +216,10 @@ class PanchangCalculator(private val swe: SwissEph) {
     }
 
     private fun formatDuration(durationJd: Double): String {
-        val totalSeconds = (durationJd * 86400.0).roundToInt()
-        val hours = totalSeconds / 3600
-        val minutes = (totalSeconds % 3600) / 60
+        // Round to nearest minute for display to avoid sum-to-24 visual discrepancies
+        val totalMinutes = (durationJd * 1440.0).roundToInt()
+        val hours = totalMinutes / 60
+        val minutes = totalMinutes % 60
         return "%02d:%02d".format(hours, minutes)
     }
 
@@ -285,9 +286,9 @@ class PanchangCalculator(private val swe: SwissEph) {
         val segment = (sunsetJd - sunriseJd) / 8.0
         val labels = localizer.labels
         fun getWindow(segNum: Int, name: String) = TimeWindow(name, formatLocalTime(jdToUnixTimestamp(sunriseJd + (segNum - 1) * segment), zoneId), formatLocalTime(jdToUnixTimestamp(sunriseJd + segNum * segment), zoneId))
-        val rahuMap = mapOf(1 to 2, 2 to 7, 3 to 5, 4 to 6, 5 to 4, 6 to 3, 7 to 8)
-        val yamaMap = mapOf(1 to 5, 2 to 6, 3 to 2, 4 to 3, 5 to 7, 6 to 4, 7 to 1)
-        val gulikaMap = mapOf(1 to 3, 2 to 4, 3 to 6, 4 to 7, 5 to 5, 6 to 2, 7 to 8)
+        val rahuMap = mapOf(1 to 8, 2 to 2, 3 to 7, 4 to 5, 5 to 6, 6 to 4, 7 to 3)
+        val yamaMap = mapOf(1 to 5, 2 to 4, 3 to 3, 4 to 2, 5 to 7, 6 to 6, 7 to 1)
+        val gulikaMap = mapOf(1 to 7, 2 to 6, 3 to 5, 4 to 4, 5 to 3, 6 to 2, 7 to 1)
         return mapOf("Rahu" to getWindow(rahuMap[dayOfWeek] ?: 1, labels.rahuKaalam), "Yama" to getWindow(yamaMap[dayOfWeek] ?: 1, labels.yamaganda), "Gulika" to getWindow(gulikaMap[dayOfWeek] ?: 1, labels.gulikaKaalam))
     }
 
@@ -331,7 +332,9 @@ class PanchangCalculator(private val swe: SwissEph) {
 
     private fun calculateSunriseSunset(jd: Double, loc: LocationData, event: Int): Double {
         val res = DblObj()
-        val ret = swe.swe_rise_trans(jd, SweConst.SE_SUN, null, SweConst.SEFLG_SWIEPH, event, doubleArrayOf(loc.longitude, loc.latitude, loc.altitude), 0.0, 0.0, res, StringBuffer(256))
+        // Use center of the solar disc for symmetrical Dinamana/Ratrimana calculations
+        val rsmi = event or SweConst.SE_BIT_DISC_CENTER
+        val ret = swe.swe_rise_trans(jd, SweConst.SE_SUN, null, SweConst.SEFLG_SWIEPH, rsmi, doubleArrayOf(loc.longitude, loc.latitude, loc.altitude), 0.0, 0.0, res, StringBuffer(256))
         return if (ret >= 0) res.`val` else jd
     }
 
@@ -345,7 +348,8 @@ class PanchangCalculator(private val swe: SwissEph) {
 
     private fun calculateMoonriseMoonset(jd: Double, loc: LocationData, event: Int): Double? {
         val res = DblObj()
-        val ret = swe.swe_rise_trans(jd, SweConst.SE_MOON, null, SweConst.SEFLG_SWIEPH, event, doubleArrayOf(loc.longitude, loc.latitude, loc.altitude), 0.0, 0.0, res, StringBuffer(256))
+        val rsmi = event or SweConst.SE_BIT_DISC_CENTER
+        val ret = swe.swe_rise_trans(jd, SweConst.SE_MOON, null, SweConst.SEFLG_SWIEPH, rsmi, doubleArrayOf(loc.longitude, loc.latitude, loc.altitude), 0.0, 0.0, res, StringBuffer(256))
         return if (ret >= 0) res.`val` else null
     }
 

@@ -339,6 +339,9 @@ class PreferencesManager(private val context: Context) {
             preferences[PreferencesKeys.SELECTED_LOCATION_ID] = locationId
             if (locationId == "current") {
                 preferences[PreferencesKeys.MANUAL_LOCATION_ENABLED] = false
+                preferences.remove(PreferencesKeys.MANUAL_LATITUDE)
+                preferences.remove(PreferencesKeys.MANUAL_LONGITUDE)
+                preferences.remove(PreferencesKeys.MANUAL_CITY_NAME)
             } else {
                 val currentJson = preferences[PreferencesKeys.SAVED_LOCATIONS_JSON]
                 val currentList = try {
@@ -357,6 +360,10 @@ class PreferencesManager(private val context: Context) {
                     preferences[PreferencesKeys.MANUAL_LATITUDE] = loc.latitude
                     preferences[PreferencesKeys.MANUAL_LONGITUDE] = loc.longitude
                     preferences[PreferencesKeys.MANUAL_CITY_NAME] = loc.name ?: locationId
+                } else {
+                    // Fallback if not found
+                    preferences[PreferencesKeys.SELECTED_LOCATION_ID] = "current"
+                    preferences[PreferencesKeys.MANUAL_LOCATION_ENABLED] = false
                 }
             }
         }
