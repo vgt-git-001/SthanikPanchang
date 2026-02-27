@@ -138,6 +138,7 @@ data class SthanikPanchang(
     val julianTransits: List<PlanetTransit> = emptyList(),
     val planetPositions: List<PlanetPosition> = emptyList(),
     val sunrisePlanetPositions: List<PlanetPosition> = emptyList(), // Added for Vara-based summary
+    val planetSkyPositions: List<PlanetSkyPosition> = emptyList(), // Added for Canvas Sky View
     val labels: UiLabels = UiLabels(), // Added for translations
     val isCalculated: Boolean = false
 ) : Parcelable

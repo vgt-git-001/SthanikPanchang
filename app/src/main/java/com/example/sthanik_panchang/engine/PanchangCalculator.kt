@@ -7,6 +7,7 @@ import com.example.sthanik_panchang.model.LunarMonthSystem
 import com.example.sthanik_panchang.model.Muhurta
 import com.example.sthanik_panchang.model.PanchangElement
 import com.example.sthanik_panchang.model.PlanetPosition
+import com.example.sthanik_panchang.model.PlanetSkyPosition
 import com.example.sthanik_panchang.model.PlanetTransit
 import com.example.sthanik_panchang.model.SthanikPanchang
 import com.example.sthanik_panchang.model.TimeWindow
@@ -154,6 +155,9 @@ class PanchangCalculator(private val swe: SwissEph) {
         
         val currentPlanetPositions = calculatePlanetPositions(jd, localizer)
         val sunrisePlanetPositions = calculatePlanetPositions(sunriseJd, localizer)
+        
+        // Horizontal (Alt/Az) coordinates for Sky View
+        val planetSkyPositions = calculatePlanetSkyPositions(jd, location, localizer)
 
         return SthanikPanchang(
             date = getDayStartTimestamp(jdToUnixTimestamp(sunriseJd), zoneId),
@@ -203,6 +207,7 @@ class PanchangCalculator(private val swe: SwissEph) {
             julianTransits = julianTransits,
             planetPositions = currentPlanetPositions,
             sunrisePlanetPositions = sunrisePlanetPositions,
+            planetSkyPositions = planetSkyPositions,
             labels = localizer.labels,
             isCalculated = true
         )
@@ -566,6 +571,46 @@ class PanchangCalculator(private val swe: SwissEph) {
                 degreesInRashi = "%02d° %02d'".format(d, m),
                 nakshatraName = localizer.getNakshatraName(nakNum),
                 pada = pada
+            )
+        }
+    }
+
+    private fun calculatePlanetSkyPositions(jd: Double, loc: LocationData, localizer: PanchangLocalizer): List<PlanetSkyPosition> {
+        val planets = listOf(
+            SweConst.SE_SUN, SweConst.SE_MOON, SweConst.SE_MARS,
+            SweConst.SE_MERCURY, SweConst.SE_JUPITER, SweConst.SE_VENUS,
+            SweConst.SE_SATURN, SweConst.SE_TRUE_NODE
+        )
+        val pos = DoubleArray(6)
+        val serr = StringBuffer(256)
+        val xin = DoubleArray(3)
+        val xout = DoubleArray(3)
+
+        return planets.map { pid ->
+            // Use tropical ecliptic for horizontal conversion
+            swe.swe_calc_ut(jd, pid, SweConst.SEFLG_SWIEPH, pos, serr)
+            
+            xin[0] = pos[0] // longitude
+            xin[1] = pos[1] // latitude
+            xin[2] = pos[2] // distance
+            
+            // Azimuth/Elevation
+            swe.swe_azalt(
+                jd,
+                SweConst.SE_ECL2HOR,
+                doubleArrayOf(loc.longitude, loc.latitude, loc.altitude),
+                0.0, 
+                0.0, 
+                xin,
+                xout
+            )
+
+            PlanetSkyPosition(
+                id = pid,
+                name = localizer.getPlanetName(pid),
+                // Normalize azimuth: 0=North, 90=East, 180=South, 270=West
+                azimuth = (xout[0] + 180.0) % 360.0,
+                elevation = xout[1]
             )
         }
     }

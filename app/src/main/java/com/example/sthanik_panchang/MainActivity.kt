@@ -417,6 +417,7 @@ fun PanchangCardDispatcher(
     onClickPlanets: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     when (id) {
         PanchangCardId.VARA_SUMMARY -> VaraHeroCard(todayPanchang, localizer, timezoneId, prefs, modifier)
         PanchangCardId.VEDIC_CLOCK -> VedicClockCard(todayPanchang, localizer, modifier)
@@ -603,11 +604,23 @@ fun handleHealthFix(context: Context, state: HealthState) {
 fun VaraHeroCard(panchang: SthanikPanchang, localizer: PanchangLocalizer, timezoneId: String, prefs: AppPreferences, modifier: Modifier = Modifier) {
     val labels = panchang.labels
     var isExpanded by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(28.dp), modifier = modifier) {
         Column(modifier = Modifier.padding(vertical = 24.dp, horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            val yrL = if (prefs.yearSystem == YearSystem.VIKRAM) labels.vikram else labels.shaka
-            val yrV = if (prefs.yearSystem == YearSystem.VIKRAM) panchang.vikramSamvat else panchang.shakaSamvat
-            Text("$yrL ${localizer.formatNumber(yrV)} • ${panchang.samvatsara}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                val yrL = if (prefs.yearSystem == YearSystem.VIKRAM) labels.vikram else labels.shaka
+                val yrV = if (prefs.yearSystem == YearSystem.VIKRAM) panchang.vikramSamvat else panchang.shakaSamvat
+                Text("$yrL ${localizer.formatNumber(yrV)} • ${panchang.samvatsara}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
+                
+                IconButton(onClick = {
+                    val intent = Intent(context, SkyCanvasActivity::class.java).apply {
+                        putParcelableArrayListExtra("PLANET_SKY_POSITIONS", ArrayList(panchang.planetSkyPositions))
+                    }
+                    context.startActivity(intent)
+                }) {
+                    Icon(Icons.Default.Explore, contentDescription = "Sky View", tint = MaterialTheme.colorScheme.primary)
+                }
+            }
             Spacer(Modifier.height(8.dp))
             Text(panchang.vara.name, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             Text(panchang.lunarMonth, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)

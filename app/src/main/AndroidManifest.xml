@@ -32,6 +32,12 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".SkyCanvasActivity"
+            android:exported="false"
+            android:label="Sky View"
+            android:theme="@style/Theme.SthanikPanchang" />
+
         <receiver
             android:name=".worker.ReminderReceiver"
             android:enabled="true"
