@@ -256,15 +256,13 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                         val isRashi = marker.type == MarkerType.RASHI_BOUNDARY
                         val isEcliptic = marker.type == MarkerType.ECLIPTIC_LINE
                         
-                        // Visibility Check based on zoom
-                        if (!isRashi && !isEcliptic && zoom < 2.5f) return@forEach 
-
                         val color = when {
-                            isRashi -> tertiaryColor.copy(alpha = 0.4f)
+                            isRashi -> tertiaryColor
                             isEcliptic -> Color.Cyan.copy(alpha = 0.1f)
-                            else -> outlineVariant.copy(alpha = 0.2f)
+                            else -> outlineVariant // Nakshatra: Solid color, no alpha
                         }
-                        val stroke = if (isRashi) 1.5.dp.toPx() else 0.8.dp.toPx()
+                        // Nakshatras same weight as Rashi lines (1.5dp)
+                        val stroke = if (!isEcliptic) 1.5.dp.toPx() else 0.8.dp.toPx()
                         
                         // To make lines look curved/spherical, we draw them in segments
                         val steps = if (isEcliptic) 20 else 10 
@@ -314,7 +312,8 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                             val yLabel = center.y - (2 * zoomR * tan(Math.toRadians(dElMid / 2.0))).toFloat()
 
                             if (abs(dAzMid) < 60 && xLabel in 0f..size.width && yLabel in 0f..size.height) {
-                                val showLabel = if (isRashi) zoom > 1.2f else zoom > 4.0f
+                                // No zoom threshold for Nakshatra names as per request
+                                val showLabel = true 
                                 if (showLabel) {
                                     drawContext.canvas.nativeCanvas.drawText(
                                         marker.name,
@@ -323,7 +322,7 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                                         android.graphics.Paint().apply {
                                             this.color = (if (isRashi) tertiaryColor else outlineVariant).toArgb()
                                             this.textSize = (if (isRashi) 32f else 24f) * sqrt(zoom).coerceAtMost(2f)
-                                            this.alpha = (255 * 0.8f).toInt()
+                                            this.alpha = 255 // No alpha for Nakshatra names
                                             this.textAlign = android.graphics.Paint.Align.CENTER
                                         }
                                     )
