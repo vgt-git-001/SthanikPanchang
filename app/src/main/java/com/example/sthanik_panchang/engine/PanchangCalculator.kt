@@ -97,8 +97,6 @@ class PanchangCalculator(private val swe: SwissEph) {
         val vara = calculateVara(jd, localizer)
 
         val sunriseTithi = calculateTithiWithEnding(sunriseJd, localizer, prefs.lunarMonthSystem)
-        val sunriseTithiName = sunriseTithi.name
-        val sunriseTithiNum = sunriseTithi.number
 
         val tithiValueAtSunrise = getTithiValueAt(sunriseJd)
         val sunrisePakshaNum = floor(tithiValueAtSunrise / 12.0).toInt() + 1
@@ -191,8 +189,8 @@ class PanchangCalculator(private val swe: SwissEph) {
             samvatsara = localizer.getSamvatsaraName(displaySamvatsaraIdx),
             shakaSamvatsaraName = localizer.getSamvatsaraName(shakaSamvatsaraIdx),
             vikramSamvatsaraName = localizer.getSamvatsaraName(vikramSamvatsaraIdx),
-            sunriseTithiName = sunriseTithiName,
-            sunriseTithiNumber = sunriseTithiNum,
+            sunriseTithiName = sunriseTithi.name,
+            sunriseTithiNumber = sunriseTithi.number,
             sunrisePaksha = sunrisePaksha,
             sunRashi = localizer.getRashiName(floor((sunPos[0] + 360.0) % 360.0 / 30.0).toInt() + 1),
             moonRashi = localizer.getRashiName(floor((moonPos[0] + 360.0) % 360.0 / 30.0).toInt() + 1),
@@ -372,12 +370,13 @@ class PanchangCalculator(private val swe: SwissEph) {
         )
     }
 
+    private fun getNakVal(tjd: Double): Double {
+        val moonPos = DoubleArray(6)
+        swe.swe_calc_ut(tjd, SweConst.SE_MOON, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, moonPos, StringBuffer(256))
+        return (moonPos[0] + 360.0) % 360.0
+    }
+
     private fun calculateNakshatraWithEnding(jd: Double, localizer: PanchangLocalizer): PanchangElement {
-        fun getNakVal(tjd: Double): Double {
-            val moonPos = DoubleArray(6)
-            swe.swe_calc_ut(tjd, SweConst.SE_MOON, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, moonPos, StringBuffer(256))
-            return (moonPos[0] + 360.0) % 360.0
-        }
         val val1 = getNakVal(jd)
         val num = floor(val1 / (360.0 / 27.0)).toInt() + 1
         val endJd = findCrossingTime(jd, (num * 360.0 / 27.0)) { getNakVal(it) }
@@ -625,36 +624,55 @@ class PanchangCalculator(private val swe: SwissEph) {
         val xout = DoubleArray(3)
         val observer = doubleArrayOf(loc.longitude, loc.latitude, loc.altitude)
 
-        // 1. Rashi Boundaries (Every 30 degrees of ecliptic longitude)
+        // 1. Rashi Boundaries (Dividers) - Draw as longitudes converging to poles
         for (i in 0 until 12) {
             val lon = i * 30.0
-            // Draw a boundary from -10 to +10 latitude
-            xin[0] = lon; xin[1] = -10.0; xin[2] = 1.0
-            swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
-            val azS = (xout[0] + 180.0) % 360.0; val elS = xout[1]
-
-            xin[1] = 10.0
-            swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
-            val azE = (xout[0] + 180.0) % 360.0; val elE = xout[1]
-
-            markers.add(SkyMarker(localizer.getRashiName(i + 1), azS, elS, azE, elE, MarkerType.RASHI_BOUNDARY))
+            var prevAz = 0.0; var prevEl = 0.0; var hasPrev = false
+            for (lat in -89..89 step 5) {
+                xin[0] = lon; xin[1] = lat.toDouble(); xin[2] = 1.0
+                swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
+                val az = (xout[0] + 180.0) % 360.0; val el = xout[1]
+                if (hasPrev) {
+                    markers.add(SkyMarker("", prevAz, prevEl, az, el, MarkerType.RASHI_BOUNDARY))
+                }
+                prevAz = az; prevEl = el; hasPrev = true
+            }
         }
 
-        // 2. Nakshatra Dividers (Every 13.33 degrees)
+        // 2. Rashi Labels (Centered in segment, slightly above ecliptic)
+        for (i in 0 until 12) {
+            val midLon = i * 30.0 + 15.0
+            xin[0] = midLon; xin[1] = 2.5; xin[2] = 1.0 // 2.5 deg above ecliptic
+            swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
+            val az = (xout[0] + 180.0) % 360.0; val el = xout[1]
+            markers.add(SkyMarker(localizer.getRashiName(i + 1), az, el, az, el, MarkerType.RASHI_LABEL))
+        }
+
+        // 3. Nakshatra Dividers
         for (i in 0 until 27) {
             val lon = i * (360.0 / 27.0)
-            xin[0] = lon; xin[1] = -5.0; xin[2] = 1.0
-            swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
-            val azS = (xout[0] + 180.0) % 360.0; val elS = xout[1]
-
-            xin[1] = 5.0
-            swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
-            val azE = (xout[0] + 180.0) % 360.0; val elE = xout[1]
-
-            markers.add(SkyMarker(localizer.getNakshatraName(i + 1), azS, elS, azE, elE, MarkerType.NAKSHATRA_DIVIDER))
+            var prevAz = 0.0; var prevEl = 0.0; var hasPrev = false
+            for (lat in -81..81 step 9) {
+                xin[0] = lon; xin[1] = lat.toDouble(); xin[2] = 1.0
+                swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
+                val az = (xout[0] + 180.0) % 360.0; val el = xout[1]
+                if (hasPrev) {
+                    markers.add(SkyMarker("", prevAz, prevEl, az, el, MarkerType.NAKSHATRA_DIVIDER))
+                }
+                prevAz = az; prevEl = el; hasPrev = true
+            }
         }
 
-        // 3. Ecliptic Line
+        // 4. Nakshatra Labels (Centered in segment, slightly above ecliptic)
+        for (i in 0 until 27) {
+            val midLon = (i + 0.5) * (360.0 / 27.0)
+            xin[0] = midLon; xin[1] = 1.5; xin[2] = 1.0 // 1.5 deg above ecliptic (below Rashi label)
+            swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
+            val az = (xout[0] + 180.0) % 360.0; val el = xout[1]
+            markers.add(SkyMarker(localizer.getNakshatraName(i + 1), az, el, az, el, MarkerType.NAKSHATRA_LABEL))
+        }
+
+        // 5. Ecliptic Line
         for (i in 0 until 360 step 5) {
             xin[0] = i.toDouble(); xin[1] = 0.0; xin[2] = 1.0
             swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)

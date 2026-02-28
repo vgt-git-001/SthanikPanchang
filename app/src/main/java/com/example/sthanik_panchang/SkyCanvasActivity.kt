@@ -253,80 +253,71 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
 
                     // --- DRAW RASHI BOUNDARIES & NAKSHATRA DIVIDERS (Segmented for Natural Sphere Look) ---
                     markers.forEach { marker ->
-                        val isRashi = marker.type == MarkerType.RASHI_BOUNDARY
+                        val isBoundary = marker.type == MarkerType.RASHI_BOUNDARY || marker.type == MarkerType.NAKSHATRA_DIVIDER
                         val isEcliptic = marker.type == MarkerType.ECLIPTIC_LINE
+                        val isLabel = marker.type == MarkerType.RASHI_LABEL || marker.type == MarkerType.NAKSHATRA_LABEL
                         
-                        val color = when {
-                            isRashi -> tertiaryColor
-                            isEcliptic -> Color.Cyan.copy(alpha = 0.1f)
-                            else -> outlineVariant // Nakshatra: Solid color, no alpha
-                        }
-                        // Nakshatras same weight as Rashi lines (1.5dp)
-                        val stroke = if (!isEcliptic) 1.5.dp.toPx() else 0.8.dp.toPx()
-                        
-                        // To make lines look curved/spherical, we draw them in segments
-                        val steps = if (isEcliptic) 20 else 10 
-                        for (i in 0 until steps) {
-                            val frac1 = i.toDouble() / steps
-                            val frac2 = (i + 1).toDouble() / steps
+                        if (isBoundary || isEcliptic) {
+                            val color = when (marker.type) {
+                                MarkerType.RASHI_BOUNDARY -> tertiaryColor
+                                MarkerType.ECLIPTIC_LINE -> Color.Cyan.copy(alpha = 0.1f)
+                                else -> outlineVariant
+                            }
+                            val stroke = if (marker.type == MarkerType.RASHI_BOUNDARY) 1.5.dp.toPx() else 0.8.dp.toPx()
                             
-                            val currentAz = marker.azStart + frac1 * getAngleDiff(marker.azEnd, marker.azStart)
-                            val currentEl = marker.elStart + frac1 * (marker.elEnd - marker.elStart)
-                            
-                            val nextAz = marker.azStart + frac2 * getAngleDiff(marker.azEnd, marker.azStart)
-                            val nextEl = marker.elStart + frac2 * (marker.elEnd - marker.elStart)
+                            val steps = if (isEcliptic) 20 else 10 
+                            for (i in 0 until steps) {
+                                val frac1 = i.toDouble() / steps
+                                val frac2 = (i + 1).toDouble() / steps
+                                
+                                val currentAz = marker.azStart + frac1 * getAngleDiff(marker.azEnd, marker.azStart)
+                                val currentEl = marker.elStart + frac1 * (marker.elEnd - marker.elStart)
+                                
+                                val nextAz = marker.azStart + frac2 * getAngleDiff(marker.azEnd, marker.azStart)
+                                val nextEl = marker.elStart + frac2 * (marker.elEnd - marker.elStart)
 
-                            // Project Start and End Points of this segment
-                            val dAz1 = getAngleDiff(currentAz, deviceAzimuth)
-                            val dEl1 = currentEl - devicePitch
-                            
-                            val dAz2 = getAngleDiff(nextAz, deviceAzimuth)
-                            val dEl2 = nextEl - devicePitch
+                                val dAz1 = getAngleDiff(currentAz, deviceAzimuth)
+                                val dEl1 = currentEl - devicePitch
+                                
+                                val dAz2 = getAngleDiff(nextAz, deviceAzimuth)
+                                val dEl2 = nextEl - devicePitch
 
-                            // Clip segments that are behind the viewer (> 90 deg)
-                            if (abs(dAz1) < 90 && abs(dEl1) < 90 && abs(dAz2) < 90 && abs(dEl2) < 90) {
-                                val x1 = center.x + (2 * zoomR * tan(Math.toRadians(dAz1 / 2.0))).toFloat()
-                                val y1 = center.y - (2 * zoomR * tan(Math.toRadians(dEl1 / 2.0))).toFloat()
-                                val x2 = center.x + (2 * zoomR * tan(Math.toRadians(dAz2 / 2.0))).toFloat()
-                                val y2 = center.y - (2 * zoomR * tan(Math.toRadians(dEl2 / 2.0))).toFloat()
+                                if (abs(dAz1) < 90 && abs(dEl1) < 90 && abs(dAz2) < 90 && abs(dEl2) < 90) {
+                                    val x1 = center.x + (2 * zoomR * tan(Math.toRadians(dAz1 / 2.0))).toFloat()
+                                    val y1 = center.y - (2 * zoomR * tan(Math.toRadians(dEl1 / 2.0))).toFloat()
+                                    val x2 = center.x + (2 * zoomR * tan(Math.toRadians(dAz2 / 2.0))).toFloat()
+                                    val y2 = center.y - (2 * zoomR * tan(Math.toRadians(dEl2 / 2.0))).toFloat()
 
-                                drawLine(
-                                    color = color,
-                                    start = Offset(x1, y1),
-                                    end = Offset(x2, y2),
-                                    strokeWidth = stroke,
-                                    pathEffect = if (isRashi || isEcliptic) null else PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
-                                )
+                                    drawLine(
+                                        color = color,
+                                        start = Offset(x1, y1),
+                                        end = Offset(x2, y2),
+                                        strokeWidth = stroke,
+                                        pathEffect = if (marker.type == MarkerType.RASHI_BOUNDARY || isEcliptic) null else PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
+                                    )
+                                }
                             }
                         }
 
-                        // --- DRAW LABELS ---
-                        if (!isEcliptic) {
-                            val midEl = (marker.elStart + marker.elEnd) / 2
-                            val midAz = marker.azStart + 0.5 * getAngleDiff(marker.azEnd, marker.azStart)
+                        if (isLabel) {
+                            val dAz = getAngleDiff(marker.azStart, deviceAzimuth)
+                            val dEl = marker.elStart - devicePitch
                             
-                            val dAzMid = getAngleDiff(midAz, deviceAzimuth)
-                            val dElMid = midEl - devicePitch
-                            
-                            val xLabel = center.x + (2 * zoomR * tan(Math.toRadians(dAzMid / 2.0))).toFloat()
-                            val yLabel = center.y - (2 * zoomR * tan(Math.toRadians(dElMid / 2.0))).toFloat()
+                            val xLabel = center.x + (2 * zoomR * tan(Math.toRadians(dAz / 2.0))).toFloat()
+                            val yLabel = center.y - (2 * zoomR * tan(Math.toRadians(dEl / 2.0))).toFloat()
 
-                            if (abs(dAzMid) < 60 && xLabel in 0f..size.width && yLabel in 0f..size.height) {
-                                // No zoom threshold for Nakshatra names as per request
-                                val showLabel = true 
-                                if (showLabel) {
-                                    drawContext.canvas.nativeCanvas.drawText(
-                                        marker.name,
-                                        xLabel,
-                                        yLabel,
-                                        android.graphics.Paint().apply {
-                                            this.color = (if (isRashi) tertiaryColor else outlineVariant).toArgb()
-                                            this.textSize = (if (isRashi) 32f else 24f) * sqrt(zoom).coerceAtMost(2f)
-                                            this.alpha = 255 // No alpha for Nakshatra names
-                                            this.textAlign = android.graphics.Paint.Align.CENTER
-                                        }
-                                    )
-                                }
+                            if (abs(dAz) < 60 && xLabel in 0f..size.width && yLabel in 0f..size.height) {
+                                drawContext.canvas.nativeCanvas.drawText(
+                                    marker.name,
+                                    xLabel,
+                                    yLabel,
+                                    android.graphics.Paint().apply {
+                                        this.color = (if (marker.type == MarkerType.RASHI_LABEL) tertiaryColor else outlineVariant).toArgb()
+                                        this.textSize = (if (marker.type == MarkerType.RASHI_LABEL) 32f else 24f) * sqrt(zoom).coerceAtMost(2f)
+                                        this.alpha = 255
+                                        this.textAlign = android.graphics.Paint.Align.CENTER
+                                    }
+                                )
                             }
                         }
                     }
@@ -338,19 +329,17 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                         val x = center.x + (2 * zoomR * tan(Math.toRadians(dAz / 2.0))).toFloat()
                         val y = center.y - (2 * zoomR * tan(Math.toRadians(dEl / 2.0))).toFloat()
 
-                        if (abs(dAz) < 85 && abs(dEl) < 85) { // Stereographic clipping
+                        if (abs(dAz) < 85 && abs(dEl) < 85) { 
                             if (x in -100f..size.width + 100f && y in -100f..size.height + 100f) {
                                 val dotRadius = (4.dp.toPx() * sqrt(zoom)).coerceIn(4f, 20f)
                                 val glowRadius = (12.dp.toPx() * sqrt(zoom)).coerceIn(10f, 50f)
                                 val labelSize = (32f * sqrt(zoom)).coerceIn(20f, 60f)
 
-                                // Subtle Glow
                                 drawCircle(
                                     color = Color.White.copy(alpha = 0.2f),
                                     radius = glowRadius,
                                     center = Offset(x, y)
                                 )
-                                // Planet core
                                 drawCircle(
                                     color = Color.White,
                                     radius = dotRadius,
@@ -373,10 +362,8 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                 }
             }
 
-            // Central Guide
             Box(Modifier.size(6.dp).align(Alignment.Center).background(Color.White.copy(0.15f)))
 
-            // 5. M3 Top Bar (Transparent)
             CenterAlignedTopAppBar(
                 title = { Text("Sky View", style = MaterialTheme.typography.titleMedium, color = Color.White) },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color.Transparent),
@@ -392,7 +379,6 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                 }
             )
 
-            // 6. M3 Info Overlay
             Surface(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
