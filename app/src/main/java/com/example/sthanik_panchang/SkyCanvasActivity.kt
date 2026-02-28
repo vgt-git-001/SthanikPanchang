@@ -24,16 +24,22 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import com.example.sthanik_panchang.model.MarkerType
 import com.example.sthanik_panchang.model.PlanetSkyPosition
+import com.example.sthanik_panchang.model.SkyMarker
 import com.example.sthanik_panchang.theme.SthanikPanchangTheme
+import java.util.Locale
 import kotlin.math.*
+import kotlin.random.Random
 
 class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
     private lateinit var sensorManager: SensorManager
@@ -48,7 +54,7 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
     private val _rotationMatrix = mutableStateOf(FloatArray(9).apply { this[0] = 1f; this[4] = 1f; this[8] = 1f })
 
     // Target zoom factor state
-    private var zoomFactor = mutableFloatStateOf(1f)
+    private val zoomFactor = mutableFloatStateOf(1f)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,19 +71,26 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
             intent.getParcelableArrayListExtra<PlanetSkyPosition>("PLANET_SKY_POSITIONS")
         } ?: emptyList()
 
+        val skyMarkers = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableArrayListExtra("SKY_MARKERS", SkyMarker::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableArrayListExtra<SkyMarker>("SKY_MARKERS")
+        } ?: emptyList()
+
         setContent {
             SthanikPanchangTheme {
                 val matrix by _rotationMatrix
 
                 // Animate zoom for a smooth "Stellarium" feel
                 val animatedZoom by animateFloatAsState(
-                    targetValue = zoomFactor.floatValue,
+                    targetValue = zoomFactor.value,
                     animationSpec = spring(stiffness = Spring.StiffnessLow),
                     label = "zoom"
                 )
 
-                SkyView(planetPositions, matrix, animatedZoom) { newZoom ->
-                    zoomFactor.floatValue = newZoom
+                SkyView(planetPositions, skyMarkers, matrix, animatedZoom) { newZoom ->
+                    zoomFactor.value = newZoom
                 }
             }
         }
@@ -135,7 +148,7 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
-    fun SkyView(planets: List<PlanetSkyPosition>, matrix: FloatArray, zoom: Float, onZoomChange: (Float) -> Unit) {
+    fun SkyView(planets: List<PlanetSkyPosition>, markers: List<SkyMarker>, matrix: FloatArray, zoom: Float, onZoomChange: (Float) -> Unit) {
         val orientation = FloatArray(3)
         SensorManager.getOrientation(matrix, orientation)
 
@@ -143,22 +156,24 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
         val devicePitch = -Math.toDegrees(orientation[1].toDouble())
         val deviceRoll = Math.toDegrees(orientation[2].toDouble()).toFloat()
 
-        // M3 State for details
-        var selectedPlanet by remember { mutableStateOf<PlanetSkyPosition?>(null) }
+        // Generate a static star field once
+        val stars = remember { List(200) { Offset(Random.nextFloat(), Random.nextFloat()) } }
         val secondaryColor = MaterialTheme.colorScheme.secondary.toArgb()
+        val tertiaryColor = MaterialTheme.colorScheme.tertiary
+        val outlineVariant = MaterialTheme.colorScheme.outlineVariant
 
         Box(modifier = Modifier.fillMaxSize()) {
             Canvas(modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(Unit) {
                     detectTransformGestures { _, _, zoomChange, _ ->
-                        val newZoom = (zoomFactor.floatValue * zoomChange).coerceIn(1.0f, 20.0f)
+                        val newZoom = (zoomFactor.value * zoomChange).coerceIn(1.0f, 20.0f)
                         onZoomChange(newZoom)
                     }
                 }
             ) {
                 val center = Offset(size.width / 2f, size.height / 2f)
-                val R = (size.width / 2f) * zoom
+                val zoomR = (size.width / 2f) * zoom
 
                 // 1. M3 Atmospheric Gradient
                 drawRect(
@@ -169,14 +184,31 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                     )
                 )
 
-                rotate(degrees = -deviceRoll, pivot = center) {
-                    val horizonY = center.y - (2 * R * tan(Math.toRadians(-devicePitch / 2.0))).toFloat()
+                // 2. Star Field (Static background noise)
+                stars.forEach { star ->
+                    drawCircle(Color.White.copy(alpha = 0.3f), radius = 1f, center = Offset(star.x * size.width, star.y * size.height))
+                }
 
-                    // 2. M3 Ground (Deep Surface Color)
+                rotate(degrees = -deviceRoll, pivot = center) {
+                    val horizonY = center.y - (2 * zoomR * tan(Math.toRadians(-devicePitch / 2.0))).toFloat()
+
+                    // 3. M3 Ground (Deep Surface Color)
                     drawRect(
                         color = Color(0xFF0A0C0A),
                         topLeft = Offset(-size.width * 20, horizonY),
-                        size = androidx.compose.ui.geometry.Size(size.width * 40, size.height * 20)
+                        size = Size(size.width * 40, size.height * 20)
+                    )
+
+                    // Draw Haze Gradient above horizon
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            1f to Color(0xFF001A33).copy(alpha = 0.5f),
+                            startY = horizonY - 100f,
+                            endY = horizonY
+                        ),
+                        topLeft = Offset(-size.width * 20, horizonY - 100f),
+                        size = Size(size.width * 41, 100f)
                     )
 
                     // Draw Horizon Line
@@ -187,16 +219,29 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                         strokeWidth = 1.dp.toPx()
                     )
 
+                    // Subtle Azimuthal Grid (Spherical Context)
+                    for (alt in listOf(-60.0, -30.0, 30.0, 60.0)) {
+                        val yGrid = center.y - (2 * zoomR * tan(Math.toRadians((alt - devicePitch) / 2.0))).toFloat()
+                        if (abs(alt - devicePitch) < 90) {
+                            drawLine(
+                                Color.White.copy(alpha = 0.05f),
+                                Offset(-size.width * 20, yGrid),
+                                Offset(size.width * 41, yGrid),
+                                0.5.dp.toPx()
+                            )
+                        }
+                    }
+
                     // Cardinal Points
                     val directions = listOf(0.0 to "N", 90.0 to "E", 180.0 to "S", 270.0 to "W")
                     directions.forEach { (az, label) ->
                         val dAz = getAngleDiff(az, deviceAzimuth)
                         val dEl = 0.0 - devicePitch
 
-                        val x = center.x + (2 * R * tan(Math.toRadians(dAz / 2.0))).toFloat()
-                        val y = center.y - (2 * R * tan(Math.toRadians(dEl / 2.0))).toFloat()
+                        val x = center.x + (2 * zoomR * tan(Math.toRadians(dAz / 2.0))).toFloat()
+                        val y = center.y - (2 * zoomR * tan(Math.toRadians(dEl / 2.0))).toFloat()
 
-                        if (x in -100f..size.width + 100f && y in -100f..size.height + 100f) {
+                        if (abs(dAz) < 90 && abs(dEl) < 90) {
                             drawContext.canvas.nativeCanvas.drawText(label, x, y - 15f, android.graphics.Paint().apply {
                                 color = secondaryColor
                                 textSize = (45f / sqrt(zoom)).coerceAtLeast(20f)
@@ -206,41 +251,124 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                         }
                     }
 
-                    // 3. Planets with M3 Glow
+                    // --- DRAW RASHI BOUNDARIES & NAKSHATRA DIVIDERS (Segmented for Natural Sphere Look) ---
+                    markers.forEach { marker ->
+                        val isRashi = marker.type == MarkerType.RASHI_BOUNDARY
+                        val isEcliptic = marker.type == MarkerType.ECLIPTIC_LINE
+                        
+                        // Visibility Check based on zoom
+                        if (!isRashi && !isEcliptic && zoom < 2.5f) return@forEach 
+
+                        val color = when {
+                            isRashi -> tertiaryColor.copy(alpha = 0.4f)
+                            isEcliptic -> Color.Cyan.copy(alpha = 0.1f)
+                            else -> outlineVariant.copy(alpha = 0.2f)
+                        }
+                        val stroke = if (isRashi) 1.5.dp.toPx() else 0.8.dp.toPx()
+                        
+                        // To make lines look curved/spherical, we draw them in segments
+                        val steps = if (isEcliptic) 20 else 10 
+                        for (i in 0 until steps) {
+                            val frac1 = i.toDouble() / steps
+                            val frac2 = (i + 1).toDouble() / steps
+                            
+                            val currentAz = marker.azStart + frac1 * getAngleDiff(marker.azEnd, marker.azStart)
+                            val currentEl = marker.elStart + frac1 * (marker.elEnd - marker.elStart)
+                            
+                            val nextAz = marker.azStart + frac2 * getAngleDiff(marker.azEnd, marker.azStart)
+                            val nextEl = marker.elStart + frac2 * (marker.elEnd - marker.elStart)
+
+                            // Project Start and End Points of this segment
+                            val dAz1 = getAngleDiff(currentAz, deviceAzimuth)
+                            val dEl1 = currentEl - devicePitch
+                            
+                            val dAz2 = getAngleDiff(nextAz, deviceAzimuth)
+                            val dEl2 = nextEl - devicePitch
+
+                            // Clip segments that are behind the viewer (> 90 deg)
+                            if (abs(dAz1) < 90 && abs(dEl1) < 90 && abs(dAz2) < 90 && abs(dEl2) < 90) {
+                                val x1 = center.x + (2 * zoomR * tan(Math.toRadians(dAz1 / 2.0))).toFloat()
+                                val y1 = center.y - (2 * zoomR * tan(Math.toRadians(dEl1 / 2.0))).toFloat()
+                                val x2 = center.x + (2 * zoomR * tan(Math.toRadians(dAz2 / 2.0))).toFloat()
+                                val y2 = center.y - (2 * zoomR * tan(Math.toRadians(dEl2 / 2.0))).toFloat()
+
+                                drawLine(
+                                    color = color,
+                                    start = Offset(x1, y1),
+                                    end = Offset(x2, y2),
+                                    strokeWidth = stroke,
+                                    pathEffect = if (isRashi || isEcliptic) null else PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
+                                )
+                            }
+                        }
+
+                        // --- DRAW LABELS ---
+                        if (!isEcliptic) {
+                            val midEl = (marker.elStart + marker.elEnd) / 2
+                            val midAz = marker.azStart + 0.5 * getAngleDiff(marker.azEnd, marker.azStart)
+                            
+                            val dAzMid = getAngleDiff(midAz, deviceAzimuth)
+                            val dElMid = midEl - devicePitch
+                            
+                            val xLabel = center.x + (2 * zoomR * tan(Math.toRadians(dAzMid / 2.0))).toFloat()
+                            val yLabel = center.y - (2 * zoomR * tan(Math.toRadians(dElMid / 2.0))).toFloat()
+
+                            if (abs(dAzMid) < 60 && xLabel in 0f..size.width && yLabel in 0f..size.height) {
+                                val showLabel = if (isRashi) zoom > 1.2f else zoom > 4.0f
+                                if (showLabel) {
+                                    drawContext.canvas.nativeCanvas.drawText(
+                                        marker.name,
+                                        xLabel,
+                                        yLabel,
+                                        android.graphics.Paint().apply {
+                                            this.color = (if (isRashi) tertiaryColor else outlineVariant).toArgb()
+                                            this.textSize = (if (isRashi) 32f else 24f) * sqrt(zoom).coerceAtMost(2f)
+                                            this.alpha = (255 * 0.8f).toInt()
+                                            this.textAlign = android.graphics.Paint.Align.CENTER
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // 4. Planets with M3 Glow
                     planets.forEach { planet ->
                         val dAz = getAngleDiff(planet.azimuth, deviceAzimuth)
                         val dEl = planet.elevation - devicePitch
-                        val x = center.x + (2 * R * tan(Math.toRadians(dAz / 2.0))).toFloat()
-                        val y = center.y - (2 * R * tan(Math.toRadians(dEl / 2.0))).toFloat()
+                        val x = center.x + (2 * zoomR * tan(Math.toRadians(dAz / 2.0))).toFloat()
+                        val y = center.y - (2 * zoomR * tan(Math.toRadians(dEl / 2.0))).toFloat()
 
-                        if (x in -100f..size.width + 100f && y in -100f..size.height + 100f) {
-                            val dotRadius = (4.dp.toPx() * sqrt(zoom)).coerceIn(4f, 20f)
-                            val glowRadius = (12.dp.toPx() * sqrt(zoom)).coerceIn(10f, 50f)
-                            val labelSize = (32f * sqrt(zoom)).coerceIn(20f, 60f)
+                        if (abs(dAz) < 85 && abs(dEl) < 85) { // Stereographic clipping
+                            if (x in -100f..size.width + 100f && y in -100f..size.height + 100f) {
+                                val dotRadius = (4.dp.toPx() * sqrt(zoom)).coerceIn(4f, 20f)
+                                val glowRadius = (12.dp.toPx() * sqrt(zoom)).coerceIn(10f, 50f)
+                                val labelSize = (32f * sqrt(zoom)).coerceIn(20f, 60f)
 
-                            // Subtle Glow
-                            drawCircle(
-                                color = Color.White.copy(alpha = 0.2f),
-                                radius = glowRadius,
-                                center = Offset(x, y)
-                            )
-                            // Planet core
-                            drawCircle(
-                                color = Color.White,
-                                radius = dotRadius,
-                                center = Offset(x, y)
-                            )
+                                // Subtle Glow
+                                drawCircle(
+                                    color = Color.White.copy(alpha = 0.2f),
+                                    radius = glowRadius,
+                                    center = Offset(x, y)
+                                )
+                                // Planet core
+                                drawCircle(
+                                    color = Color.White,
+                                    radius = dotRadius,
+                                    center = Offset(x, y)
+                                )
 
-                            drawContext.canvas.nativeCanvas.drawText(
-                                planet.name,
-                                x,
-                                y - glowRadius - 10f,
-                                android.graphics.Paint().apply {
-                                    color = android.graphics.Color.WHITE
-                                    textSize = labelSize
-                                    textAlign = android.graphics.Paint.Align.CENTER
-                                }
-                            )
+                                drawContext.canvas.nativeCanvas.drawText(
+                                    planet.name,
+                                    x,
+                                    y - glowRadius - 10f,
+                                    android.graphics.Paint().apply {
+                                        color = android.graphics.Color.WHITE
+                                        textSize = labelSize
+                                        textAlign = android.graphics.Paint.Align.CENTER
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -249,7 +377,7 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
             // Central Guide
             Box(Modifier.size(6.dp).align(Alignment.Center).background(Color.White.copy(0.15f)))
 
-            // 4. M3 Top Bar (Transparent)
+            // 5. M3 Top Bar (Transparent)
             CenterAlignedTopAppBar(
                 title = { Text("Sky View", style = MaterialTheme.typography.titleMedium, color = Color.White) },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color.Transparent),
@@ -265,7 +393,7 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                 }
             )
 
-            // 5. M3 Info Overlay
+            // 6. M3 Info Overlay
             Surface(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -284,17 +412,17 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Azimuth: ${deviceAzimuth.toInt()}°", style = MaterialTheme.typography.bodySmall)
                         Text("Pitch: ${devicePitch.toInt()}°", style = MaterialTheme.typography.bodySmall)
-                        Text("Zoom: ${String.format("%.1fx", zoom)}", style = MaterialTheme.typography.bodySmall)
+                        Text("Zoom: ${String.format(Locale.getDefault(), "%.1f", zoom)}x", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
         }
     }
+}
 
-    private fun getAngleDiff(target: Double, current: Double): Double {
-        var diff = target - current
-        while (diff > 180) diff -= 360.0
-        while (diff < -180) diff += 360.0
-        return diff
-    }
+private fun getAngleDiff(target: Double, current: Double): Double {
+    var diff = target - current
+    while (diff > 180) diff -= 360.0
+    while (diff < -180) diff += 360.0
+    return diff
 }

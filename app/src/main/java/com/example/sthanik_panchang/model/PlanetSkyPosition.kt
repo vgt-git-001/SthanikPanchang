@@ -12,3 +12,23 @@ data class PlanetSkyPosition(
     val azimuth: Double,   // 0 to 360 (North is 0, East is 90)
     val elevation: Double  // -90 to 90 (Horizon is 0)
 ) : Parcelable
+
+@Serializable
+@Parcelize
+data class SkyMarker(
+    val name: String,
+    val azStart: Double,
+    val elStart: Double,
+    val azEnd: Double,
+    val elEnd: Double,
+    val type: MarkerType
+) : Parcelable
+
+@Serializable
+enum class MarkerType {
+    RASHI_BOUNDARY,
+    NAKSHATRA_DIVIDER,
+    ECLIPTIC_LINE,
+    RASHI_LABEL,
+    NAKSHATRA_LABEL
+}

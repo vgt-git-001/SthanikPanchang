@@ -615,6 +615,7 @@ fun VaraHeroCard(panchang: SthanikPanchang, localizer: PanchangLocalizer, timezo
                 IconButton(onClick = {
                     val intent = Intent(context, SkyCanvasActivity::class.java).apply {
                         putParcelableArrayListExtra("PLANET_SKY_POSITIONS", ArrayList(panchang.planetSkyPositions))
+                        putParcelableArrayListExtra("SKY_MARKERS", ArrayList(panchang.skyMarkers))
                     }
                     context.startActivity(intent)
                 }) {

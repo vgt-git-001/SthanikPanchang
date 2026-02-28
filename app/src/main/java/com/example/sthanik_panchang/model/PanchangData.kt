@@ -139,6 +139,7 @@ data class SthanikPanchang(
     val planetPositions: List<PlanetPosition> = emptyList(),
     val sunrisePlanetPositions: List<PlanetPosition> = emptyList(), // Added for Vara-based summary
     val planetSkyPositions: List<PlanetSkyPosition> = emptyList(), // Added for Canvas Sky View
+    val skyMarkers: List<SkyMarker> = emptyList(), // Rashi/Nakshatra markers
     val labels: UiLabels = UiLabels(), // Added for translations
     val isCalculated: Boolean = false
 ) : Parcelable

@@ -4,11 +4,13 @@ import com.example.sthanik_panchang.localization.PanchangLocalizer
 import com.example.sthanik_panchang.model.AppPreferences
 import com.example.sthanik_panchang.model.LocationData
 import com.example.sthanik_panchang.model.LunarMonthSystem
+import com.example.sthanik_panchang.model.MarkerType
 import com.example.sthanik_panchang.model.Muhurta
 import com.example.sthanik_panchang.model.PanchangElement
 import com.example.sthanik_panchang.model.PlanetPosition
 import com.example.sthanik_panchang.model.PlanetSkyPosition
 import com.example.sthanik_panchang.model.PlanetTransit
+import com.example.sthanik_panchang.model.SkyMarker
 import com.example.sthanik_panchang.model.SthanikPanchang
 import com.example.sthanik_panchang.model.TimeWindow
 import com.example.sthanik_panchang.model.VedicTime
@@ -158,6 +160,7 @@ class PanchangCalculator(private val swe: SwissEph) {
         
         // Horizontal (Alt/Az) coordinates for Sky View
         val planetSkyPositions = calculatePlanetSkyPositions(jd, location, localizer)
+        val skyMarkers = calculateSkyMarkers(jd, location, localizer)
 
         return SthanikPanchang(
             date = getDayStartTimestamp(jdToUnixTimestamp(sunriseJd), zoneId),
@@ -208,6 +211,7 @@ class PanchangCalculator(private val swe: SwissEph) {
             planetPositions = currentPlanetPositions,
             sunrisePlanetPositions = sunrisePlanetPositions,
             planetSkyPositions = planetSkyPositions,
+            skyMarkers = skyMarkers,
             labels = localizer.labels,
             isCalculated = true
         )
@@ -613,6 +617,57 @@ class PanchangCalculator(private val swe: SwissEph) {
                 elevation = xout[1]
             )
         }
+    }
+
+    private fun calculateSkyMarkers(jd: Double, loc: LocationData, localizer: PanchangLocalizer): List<SkyMarker> {
+        val markers = mutableListOf<SkyMarker>()
+        val xin = DoubleArray(3)
+        val xout = DoubleArray(3)
+        val observer = doubleArrayOf(loc.longitude, loc.latitude, loc.altitude)
+
+        // 1. Rashi Boundaries (Every 30 degrees of ecliptic longitude)
+        for (i in 0 until 12) {
+            val lon = i * 30.0
+            // Draw a boundary from -10 to +10 latitude
+            xin[0] = lon; xin[1] = -10.0; xin[2] = 1.0
+            swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
+            val azS = (xout[0] + 180.0) % 360.0; val elS = xout[1]
+
+            xin[1] = 10.0
+            swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
+            val azE = (xout[0] + 180.0) % 360.0; val elE = xout[1]
+
+            markers.add(SkyMarker(localizer.getRashiName(i + 1), azS, elS, azE, elE, MarkerType.RASHI_BOUNDARY))
+        }
+
+        // 2. Nakshatra Dividers (Every 13.33 degrees)
+        for (i in 0 until 27) {
+            val lon = i * (360.0 / 27.0)
+            xin[0] = lon; xin[1] = -5.0; xin[2] = 1.0
+            swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
+            val azS = (xout[0] + 180.0) % 360.0; val elS = xout[1]
+
+            xin[1] = 5.0
+            swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
+            val azE = (xout[0] + 180.0) % 360.0; val elE = xout[1]
+
+            markers.add(SkyMarker(localizer.getNakshatraName(i + 1), azS, elS, azE, elE, MarkerType.NAKSHATRA_DIVIDER))
+        }
+
+        // 3. Ecliptic Line
+        for (i in 0 until 360 step 5) {
+            xin[0] = i.toDouble(); xin[1] = 0.0; xin[2] = 1.0
+            swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
+            val azS = (xout[0] + 180.0) % 360.0; val elS = xout[1]
+
+            xin[0] = (i + 5).toDouble()
+            swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
+            val azE = (xout[0] + 180.0) % 360.0; val elE = xout[1]
+
+            markers.add(SkyMarker("", azS, elS, azE, elE, MarkerType.ECLIPTIC_LINE))
+        }
+
+        return markers
     }
 
     private fun unixTimestampToJd(timestamp: Long): Double = timestamp / 86400000.0 + 2440587.5
