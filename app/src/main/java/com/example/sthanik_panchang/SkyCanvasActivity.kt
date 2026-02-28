@@ -24,12 +24,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.example.sthanik_panchang.model.PlanetSkyPosition
+import com.example.sthanik_panchang.theme.SthanikPanchangTheme
 import kotlin.math.*
 
 class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
@@ -63,17 +66,19 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
         } ?: emptyList()
 
         setContent {
-            val matrix by _rotationMatrix
-            
-            // Animate zoom for a smooth "Stellarium" feel
-            val animatedZoom by animateFloatAsState(
-                targetValue = zoomFactor.floatValue,
-                animationSpec = spring(stiffness = Spring.StiffnessLow),
-                label = "zoom"
-            )
+            SthanikPanchangTheme {
+                val matrix by _rotationMatrix
 
-            SkyView(planetPositions, matrix, animatedZoom) { newZoom ->
-                zoomFactor.floatValue = newZoom
+                // Animate zoom for a smooth "Stellarium" feel
+                val animatedZoom by animateFloatAsState(
+                    targetValue = zoomFactor.floatValue,
+                    animationSpec = spring(stiffness = Spring.StiffnessLow),
+                    label = "zoom"
+                )
+
+                SkyView(planetPositions, matrix, animatedZoom) { newZoom ->
+                    zoomFactor.floatValue = newZoom
+                }
             }
         }
     }
@@ -128,68 +133,72 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
+    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     fun SkyView(planets: List<PlanetSkyPosition>, matrix: FloatArray, zoom: Float, onZoomChange: (Float) -> Unit) {
         val orientation = FloatArray(3)
         SensorManager.getOrientation(matrix, orientation)
 
         val deviceAzimuth = (Math.toDegrees(orientation[0].toDouble()) + 360.0) % 360.0
-        // Invert pitch to ensure objects move down when phone tilts up
         val devicePitch = -Math.toDegrees(orientation[1].toDouble())
         val deviceRoll = Math.toDegrees(orientation[2].toDouble()).toFloat()
+
+        // M3 State for details
+        var selectedPlanet by remember { mutableStateOf<PlanetSkyPosition?>(null) }
+        val secondaryColor = MaterialTheme.colorScheme.secondary.toArgb()
 
         Box(modifier = Modifier.fillMaxSize()) {
             Canvas(modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFF00050F))
                 .pointerInput(Unit) {
                     detectTransformGestures { _, _, zoomChange, _ ->
-                        // Always calculate based on the current target (zoomFactor) to keep responsive
                         val newZoom = (zoomFactor.floatValue * zoomChange).coerceIn(1.0f, 20.0f)
                         onZoomChange(newZoom)
                     }
                 }
             ) {
                 val center = Offset(size.width / 2f, size.height / 2f)
-                
-                // Stereographic Projection: R is the radius of the "Sky Sphere".
                 val R = (size.width / 2f) * zoom
 
+                // 1. M3 Atmospheric Gradient
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color(0xFF00050F), Color(0xFF001A33)),
+                        startY = 0f,
+                        endY = size.height
+                    )
+                )
+
                 rotate(degrees = -deviceRoll, pivot = center) {
-                    // Corrected Horizon logic: Distance = 2 * R * tan(angle / 2)
-                    // The "angle" for the horizon is -devicePitch relative to screen center.
                     val horizonY = center.y - (2 * R * tan(Math.toRadians(-devicePitch / 2.0))).toFloat()
 
-                    // Draw Ground
+                    // 2. M3 Ground (Deep Surface Color)
                     drawRect(
-                        color = Color(0xFF050F05),
+                        color = Color(0xFF0A0C0A),
                         topLeft = Offset(-size.width * 20, horizonY),
                         size = androidx.compose.ui.geometry.Size(size.width * 40, size.height * 20)
                     )
 
                     // Draw Horizon Line
                     drawLine(
-                        color = Color.Cyan.copy(alpha = 0.3f),
+                        color = Color.Cyan.copy(alpha = 0.2f),
                         start = Offset(-size.width * 20, horizonY),
                         end = Offset(size.width * 41, horizonY),
-                        strokeWidth = 2.dp.toPx()
+                        strokeWidth = 1.dp.toPx()
                     )
 
-                    // Cardinal Points (Locked to Horizon)
+                    // Cardinal Points
                     val directions = listOf(0.0 to "N", 90.0 to "E", 180.0 to "S", 270.0 to "W")
                     directions.forEach { (az, label) ->
                         val dAz = getAngleDiff(az, deviceAzimuth)
-                        val dEl = 0.0 - devicePitch 
+                        val dEl = 0.0 - devicePitch
 
-                        val xOffset = (2 * R * tan(Math.toRadians(dAz / 2.0))).toFloat()
-                        val yOffset = (2 * R * tan(Math.toRadians(dEl / 2.0))).toFloat()
-
-                        val x = center.x + xOffset
-                        val y = center.y - yOffset
+                        val x = center.x + (2 * R * tan(Math.toRadians(dAz / 2.0))).toFloat()
+                        val y = center.y - (2 * R * tan(Math.toRadians(dEl / 2.0))).toFloat()
 
                         if (x in -100f..size.width + 100f && y in -100f..size.height + 100f) {
                             drawContext.canvas.nativeCanvas.drawText(label, x, y - 15f, android.graphics.Paint().apply {
-                                color = android.graphics.Color.RED
+                                color = secondaryColor
                                 textSize = (45f / sqrt(zoom)).coerceAtLeast(20f)
                                 isFakeBoldText = true
                                 textAlign = android.graphics.Paint.Align.CENTER
@@ -197,31 +206,35 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                         }
                     }
 
-                    // Planets
+                    // 3. Planets with M3 Glow
                     planets.forEach { planet ->
                         val dAz = getAngleDiff(planet.azimuth, deviceAzimuth)
                         val dEl = planet.elevation - devicePitch
+                        val x = center.x + (2 * R * tan(Math.toRadians(dAz / 2.0))).toFloat()
+                        val y = center.y - (2 * R * tan(Math.toRadians(dEl / 2.0))).toFloat()
 
-                        val xOffset = (2 * R * tan(Math.toRadians(dAz / 2.0))).toFloat()
-                        val yOffset = (2 * R * tan(Math.toRadians(dEl / 2.0))).toFloat()
-
-                        val planetX = center.x + xOffset
-                        val planetY = center.y - yOffset
-
-                        if (planetX in -100f..size.width + 100f && planetY in -100f..size.height + 100f) {
-                            val dotRadius = (6.dp.toPx() * sqrt(zoom)).coerceIn(4f, 30f)
+                        if (x in -100f..size.width + 100f && y in -100f..size.height + 100f) {
+                            val dotRadius = (4.dp.toPx() * sqrt(zoom)).coerceIn(4f, 20f)
+                            val glowRadius = (12.dp.toPx() * sqrt(zoom)).coerceIn(10f, 50f)
                             val labelSize = (32f * sqrt(zoom)).coerceIn(20f, 60f)
 
+                            // Subtle Glow
+                            drawCircle(
+                                color = Color.White.copy(alpha = 0.2f),
+                                radius = glowRadius,
+                                center = Offset(x, y)
+                            )
+                            // Planet core
                             drawCircle(
                                 color = Color.White,
                                 radius = dotRadius,
-                                center = Offset(planetX, planetY)
+                                center = Offset(x, y)
                             )
 
                             drawContext.canvas.nativeCanvas.drawText(
                                 planet.name,
-                                planetX,
-                                planetY - dotRadius - 10f,
+                                x,
+                                y - glowRadius - 10f,
                                 android.graphics.Paint().apply {
                                     color = android.graphics.Color.WHITE
                                     textSize = labelSize
@@ -234,31 +247,45 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
             }
 
             // Central Guide
-            Box(Modifier.size(6.dp).align(Alignment.Center).background(Color.White.copy(0.2f)))
+            Box(Modifier.size(6.dp).align(Alignment.Center).background(Color.White.copy(0.15f)))
 
-            // UI Layer
-            Column(
-                modifier = Modifier
-                    .statusBarsPadding()
-                    .padding(16.dp)
-                    .align(Alignment.TopStart)
-            ) {
-                // Close Button
-                IconButton(
-                    onClick = { finish() },
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Icon(Icons.Default.Close, "Close", tint = Color.White)
+            // 4. M3 Top Bar (Transparent)
+            CenterAlignedTopAppBar(
+                title = { Text("Sky View", style = MaterialTheme.typography.titleMedium, color = Color.White) },
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color.Transparent),
+                navigationIcon = {
+                    IconButton(onClick = { finish() }) {
+                        Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { onZoomChange(1f) }) {
+                        Icon(Icons.Default.RestartAlt, "Reset", tint = Color.White)
+                    }
                 }
+            )
 
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Reset Zoom Button
-                IconButton(
-                    onClick = { zoomFactor.floatValue = 1f },
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Icon(Icons.Default.RestartAlt, "Reset Zoom", tint = Color.White)
+            // 5. M3 Info Overlay
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(24.dp)
+                    .fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                tonalElevation = 4.dp
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(
+                        text = "Current Orientation",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Azimuth: ${deviceAzimuth.toInt()}°", style = MaterialTheme.typography.bodySmall)
+                        Text("Pitch: ${devicePitch.toInt()}°", style = MaterialTheme.typography.bodySmall)
+                        Text("Zoom: ${String.format("%.1fx", zoom)}", style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
         }
