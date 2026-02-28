@@ -97,46 +97,57 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
         val orientation = FloatArray(3)
         SensorManager.getOrientation(matrix, orientation)
 
-        // Azimuth: 0=North (Stays stable with the remap logic)
+        // Azimuth (Yaw)
         val deviceAzimuth = (Math.toDegrees(orientation[0].toDouble()) + 360.0) % 360.0
         
-        // Pitch: 0 = Horizon. 
+        // Pitch (Altitude): 0 is horizon.
         val devicePitch = Math.toDegrees(orientation[1].toDouble())
         
-        // Roll: Hand tilt compensation
+        // Roll (Tilt)
         val deviceRoll = Math.toDegrees(orientation[2].toDouble()).toFloat()
 
         Box(modifier = Modifier.fillMaxSize().background(Color(0xFF00050F))) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val center = Offset(size.width / 2f, size.height / 2f)
-                val fov = 90f 
-                val pxPerDegree = size.width / fov
+                
+                // FOV Logic: Stellarium uses ~60-70 degrees for a realistic feel.
+                val fovDegrees = 70f 
+                val fovRadians = Math.toRadians(fovDegrees.toDouble())
+                val focalLength = size.width / (2.0 * Math.tan(fovRadians / 2.0))
 
                 rotate(degrees = -deviceRoll, pivot = center) {
-                    // 1. Draw Ground (Solid area)
-                    val horizonY = center.y + (devicePitch.toFloat() * pxPerDegree)
                     
+                    // --- 1. PROJECTION CALCULATION ---
+                    val verticalAngleRad = Math.toRadians(devicePitch)
+                    val horizonYOffset = (focalLength * Math.tan(verticalAngleRad)).toFloat()
+                    val horizonY = center.y - horizonYOffset // INVERTED FIX
+
+                    // --- 2. DRAW GROUND ---
                     drawRect(
-                        color = Color(0xFF081408),
-                        topLeft = Offset(-size.width, horizonY),
-                        size = androidx.compose.ui.geometry.Size(size.width * 3, size.height * 2)
+                        color = Color(0xFF050F05), // Darker ground
+                        topLeft = Offset(-size.width * 2, horizonY),
+                        size = androidx.compose.ui.geometry.Size(size.width * 5, size.height * 5)
                     )
 
-                    // 2. Draw Horizon Line
+                    // --- 3. DRAW HORIZON LINE ---
                     drawLine(
-                        color = Color.Green.copy(alpha = 0.3f),
+                        color = Color.Cyan.copy(alpha = 0.2f),
                         start = Offset(-size.width, horizonY),
                         end = Offset(size.width * 2, horizonY),
-                        strokeWidth = 1.dp.toPx()
+                        strokeWidth = 3.dp.toPx()
                     )
 
-                    // 3. Draw Compass Cardinal Points
+                    // --- 4. DRAW DIRECTIONS ---
                     val directions = listOf(0.0 to "N", 90.0 to "E", 180.0 to "S", 270.0 to "W")
                     directions.forEach { (az, label) ->
                         val dAz = getAngleDiff(az, deviceAzimuth)
-                        val x = center.x + (dAz.toFloat() * pxPerDegree)
-                        if (x in -100f..size.width + 100f) {
-                            drawContext.canvas.nativeCanvas.drawText(label, x, horizonY - 10f, android.graphics.Paint().apply {
+                        val dAzRad = Math.toRadians(dAz)
+                        
+                        // X-Projection: Using Tan for wide-angle perspective
+                        val x = center.x + (focalLength * Math.tan(dAzRad)).toFloat()
+
+                        if (Math.abs(dAz) < 90) { // Only draw if in front of the "camera"
+                            drawContext.canvas.nativeCanvas.drawText(label, x, horizonY - 15f, android.graphics.Paint().apply {
                                 color = android.graphics.Color.RED
                                 textSize = 45f
                                 isFakeBoldText = true
@@ -145,25 +156,28 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                         }
                     }
 
-                    // 4. Draw Planets
+                    // --- 5. DRAW PLANETS ---
                     planets.forEach { planet ->
                         val dAz = getAngleDiff(planet.azimuth, deviceAzimuth)
-                        val planetX = center.x + (dAz.toFloat() * pxPerDegree)
-                        val planetY = horizonY - (planet.elevation.toFloat() * pxPerDegree)
+                        val dAzRad = Math.toRadians(dAz)
+                        
+                        val planetX = center.x + (focalLength * Math.tan(dAzRad)).toFloat()
+                        // Stabilize planet relative to projected horizon
+                        val planetY = horizonY - (focalLength * Math.tan(Math.toRadians(planet.elevation))).toFloat()
 
-                        if (planetX in -50f..size.width + 50f && planetY in -50f..size.height + 50f) {
+                        if (Math.abs(dAz) < 50) {
                             drawCircle(
                                 color = Color.White,
-                                radius = 6.dp.toPx(),
+                                radius = 5.dp.toPx(),
                                 center = Offset(planetX, planetY)
                             )
                             drawContext.canvas.nativeCanvas.drawText(
                                 planet.name, 
                                 planetX, 
-                                planetY - 25f, 
+                                planetY - 30f, 
                                 android.graphics.Paint().apply {
                                     color = android.graphics.Color.WHITE
-                                    textSize = 35f
+                                    textSize = 32f
                                     textAlign = android.graphics.Paint.Align.CENTER
                                 }
                             )
@@ -171,19 +185,14 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                     }
                 }
             }
+            
+            // Central Crosshair (Dim)
+            Box(Modifier.size(2.dp).align(Alignment.Center).background(Color.White.copy(0.3f)))
 
             // Close Button
-            IconButton(onClick = { finish() }, modifier = Modifier.padding(16.dp)) {
+            IconButton(onClick = { finish() }, modifier = Modifier.padding(16.dp).align(Alignment.TopStart)) {
                 Icon(Icons.Default.Close, "Close", tint = Color.White)
             }
-            
-            // Crosshair overlay
-            Box(
-                Modifier
-                    .size(20.dp)
-                    .align(Alignment.Center)
-                    .background(Color.White.copy(0.1f))
-            )
         }
     }
 
