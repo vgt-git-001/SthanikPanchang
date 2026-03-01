@@ -30,6 +30,54 @@ import kotlin.math.roundToInt
 
 class PanchangCalculator(private val swe: SwissEph) {
 
+    // Yogatara (Primary Stars) for the 27 Nakshatras (Approximate Ecliptic coordinates)
+    private val nakshatraStars = listOf(
+        Triple("Ashwini", 13.0, 8.0),      // Hamal
+        Triple("Bharani", 27.0, 10.0),     // 41 Arietis
+        Triple("Krittika", 37.0, 4.0),     // Alcyone (Pleiades)
+        Triple("Rohini", 45.0, -5.0),      // Aldebaran
+        Triple("Mrigashira", 59.0, -13.0),  // Meissa
+        Triple("Ardra", 64.0, -16.0),      // Betelgeuse (approx lon relative to ecliptic)
+        Triple("Punarvasu", 83.0, 0.0),    // Pollux
+        Triple("Pushya", 98.0, 0.0),       // Delta Cancri
+        Triple("Ashlesha", 112.0, -11.0),  // Alpha Hydrae
+        Triple("Magha", 120.0, 0.0),       // Regulus
+        Triple("Purva Phalguni", 133.0, 12.0), // Zosma
+        Triple("Uttara Phalguni", 141.0, 1.0), // Denebola
+        Triple("Hasta", 160.0, -12.0),     // Algorab
+        Triple("Chitra", 180.0, -2.0),     // Spica
+        Triple("Swati", 184.0, 31.0),      // Arcturus
+        Triple("Vishakha", 202.0, 0.0),    // Alpha Librae
+        Triple("Anuradha", 217.0, -1.0),   // Delta Scorpii
+        Triple("Jyeshtha", 225.0, -4.0),   // Antares
+        Triple("Mula", 244.0, -14.0),      // Shaula
+        Triple("Purva Ashadha", 254.0, -6.0), // Kaus Australis
+        Triple("Uttara Ashadha", 262.0, -2.0), // Nunki
+        Triple("Shravana", 281.0, 29.0),   // Altair
+        Triple("Dhanishta", 296.0, 32.0),  // Alpha Delphini
+        Triple("Shatabhisha", 311.0, 0.0), // Sadachbia
+        Triple("Purva Bhadrapada", 323.0, 19.0), // Markab
+        Triple("Uttara Bhadrapada", 339.0, 19.0), // Alpheratz
+        Triple("Revati", 359.0, -1.0)      // Zeta Piscium
+    )
+
+    // Vedic Stars (Approximate J2000 Coordinates: Name, RA in hours, Dec in degrees)
+    private val vedicStars = listOf(
+        Triple("Dhruva (Polaris)", 2.52, 89.26),
+        Triple("Agastya (Canopus)", 6.39, -52.70),
+        Triple("Mrigavyadha (Sirius)", 6.75, -16.71),
+        Triple("Abhijit (Vega)", 18.61, 38.78),
+        // Saptarishi Stars (Big Dipper)
+        Triple("Kratu (Dubhe)", 11.06, 61.75),
+        Triple("Pulaha (Merak)", 11.03, 56.38),
+        Triple("Pulastya (Phecda)", 11.89, 53.69),
+        Triple("Atri (Megrez)", 12.25, 57.03),
+        Triple("Angiras (Alioth)", 12.90, 55.96),
+        Triple("Vasistha (Mizar)", 13.39, 54.92),
+        Triple("Marichi (Alkaid)", 13.79, 49.31),
+        Triple("Arundhati (Alcor)", 13.42, 54.98)
+    )
+
     fun calculate(timestamp: Long, location: LocationData, prefs: AppPreferences, localizer: PanchangLocalizer): SthanikPanchang {
         val zoneId = ZoneId.of(location.timezoneId ?: "Asia/Kolkata")
         val jd = unixTimestampToJd(timestamp)
@@ -624,7 +672,7 @@ class PanchangCalculator(private val swe: SwissEph) {
         val xout = DoubleArray(3)
         val observer = doubleArrayOf(loc.longitude, loc.latitude, loc.altitude)
 
-        // 1. Rashi Boundaries (Dividers) - Draw as longitudes converging to poles
+        // 1. Rashi Boundaries (Dividers)
         for (i in 0 until 12) {
             val lon = i * 30.0
             var prevAz = 0.0; var prevEl = 0.0; var hasPrev = false
@@ -639,10 +687,10 @@ class PanchangCalculator(private val swe: SwissEph) {
             }
         }
 
-        // 2. Rashi Labels (Centered in segment, slightly above ecliptic)
+        // 2. Rashi Labels
         for (i in 0 until 12) {
             val midLon = i * 30.0 + 15.0
-            xin[0] = midLon; xin[1] = 2.5; xin[2] = 1.0 // 2.5 deg above ecliptic
+            xin[0] = midLon; xin[1] = 2.5; xin[2] = 1.0
             swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
             val az = (xout[0] + 180.0) % 360.0; val el = xout[1]
             markers.add(SkyMarker(localizer.getRashiName(i + 1), az, el, az, el, MarkerType.RASHI_LABEL))
@@ -663,26 +711,46 @@ class PanchangCalculator(private val swe: SwissEph) {
             }
         }
 
-        // 4. Nakshatra Labels (Centered in segment, slightly above ecliptic)
+        // 4. Nakshatra Labels
         for (i in 0 until 27) {
             val midLon = (i + 0.5) * (360.0 / 27.0)
-            xin[0] = midLon; xin[1] = 1.5; xin[2] = 1.0 // 1.5 deg above ecliptic (below Rashi label)
+            xin[0] = midLon; xin[1] = 1.5; xin[2] = 1.0
             swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
             val az = (xout[0] + 180.0) % 360.0; val el = xout[1]
             markers.add(SkyMarker(localizer.getNakshatraName(i + 1), az, el, az, el, MarkerType.NAKSHATRA_LABEL))
         }
 
-        // 5. Ecliptic Line
+        // 5. Nakshatra Star Clusters (Yogataras)
+        nakshatraStars.forEach { starData ->
+            val lon = starData.second; val lat = starData.third; val name = starData.first
+            if (name == "Krittika") {
+                listOf(0.0 to 0.0, 0.2 to 0.1, -0.2 to 0.2, 0.1 to -0.2, -0.1 to -0.1, 0.3 to -0.1).forEach { (dLon, dLat) ->
+                    xin[0] = lon + dLon; xin[1] = lat + dLat; xin[2] = 1.0
+                    swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
+                    markers.add(SkyMarker(if (dLon == 0.0) name else "", (xout[0] + 180.0) % 360.0, xout[1], 0.0, 0.0, MarkerType.STAR_CLUSTER))
+                }
+            } else {
+                xin[0] = lon; xin[1] = lat; xin[2] = 1.0
+                swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
+                markers.add(SkyMarker(name, (xout[0] + 180.0) % 360.0, xout[1], 0.0, 0.0, MarkerType.STAR_CLUSTER))
+            }
+        }
+
+        // 6. Distinctive Vedic Stars (RA/Dec)
+        vedicStars.forEach { star ->
+            xin[0] = star.second * 15.0; xin[1] = star.third; xin[2] = 1.0
+            swe.swe_azalt(jd, SweConst.SE_EQU2HOR, observer, 0.0, 0.0, xin, xout)
+            markers.add(SkyMarker(star.first, (xout[0] + 180.0) % 360.0, xout[1], 0.0, 0.0, MarkerType.VEDIC_STAR))
+        }
+
+        // 7. Ecliptic Line
         for (i in 0 until 360 step 5) {
             xin[0] = i.toDouble(); xin[1] = 0.0; xin[2] = 1.0
             swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
             val azS = (xout[0] + 180.0) % 360.0; val elS = xout[1]
-
             xin[0] = (i + 5).toDouble()
             swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
-            val azE = (xout[0] + 180.0) % 360.0; val elE = xout[1]
-
-            markers.add(SkyMarker("", azS, elS, azE, elE, MarkerType.ECLIPTIC_LINE))
+            markers.add(SkyMarker("", azS, elS, (xout[0] + 180.0) % 360.0, xout[1], MarkerType.ECLIPTIC_LINE))
         }
 
         return markers
@@ -691,12 +759,9 @@ class PanchangCalculator(private val swe: SwissEph) {
     private fun unixTimestampToJd(timestamp: Long): Double = timestamp / 86400000.0 + 2440587.5
     private fun jdToUnixTimestamp(jd: Double): Long = ((jd - 2440587.5) * 86400000.0).toLong()
     private fun getDayStartTimestamp(timestamp: Long, zoneId: ZoneId): Long {
-        return LocalDateTime.ofInstant(Instant.ofEpochMilli(timestamp), zoneId)
-            .toLocalDate().atStartOfDay(zoneId).toInstant().toEpochMilli()
+        return LocalDateTime.ofInstant(Instant.ofEpochMilli(timestamp), zoneId).toLocalDate().atStartOfDay(zoneId).toInstant().toEpochMilli()
     }
-
     private fun formatLocalTime(timestamp: Long, zoneId: ZoneId): String {
-        return LocalDateTime.ofInstant(Instant.ofEpochMilli(timestamp), zoneId)
-            .format(DateTimeFormatter.ofPattern("HH:mm"))
+        return LocalDateTime.ofInstant(Instant.ofEpochMilli(timestamp), zoneId).format(DateTimeFormatter.ofPattern("HH:mm"))
     }
 }

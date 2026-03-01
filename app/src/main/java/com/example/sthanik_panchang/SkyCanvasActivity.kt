@@ -1,6 +1,7 @@
 package com.example.sthanik_panchang
 
 import android.content.Context
+import android.graphics.Typeface
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -161,6 +162,7 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
         val secondaryColor = MaterialTheme.colorScheme.secondary.toArgb()
         val tertiaryColor = MaterialTheme.colorScheme.tertiary
         val outlineVariant = MaterialTheme.colorScheme.outlineVariant
+        val primaryContainer = MaterialTheme.colorScheme.primaryContainer
 
         Box(modifier = Modifier.fillMaxSize()) {
             Canvas(modifier = Modifier
@@ -251,11 +253,12 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                         }
                     }
 
-                    // --- DRAW RASHI BOUNDARIES & NAKSHATRA DIVIDERS (Segmented for Natural Sphere Look) ---
+                    // --- DRAW MARKERS (Segmented for Natural Sphere Look) ---
                     markers.forEach { marker ->
                         val isBoundary = marker.type == MarkerType.RASHI_BOUNDARY || marker.type == MarkerType.NAKSHATRA_DIVIDER
                         val isEcliptic = marker.type == MarkerType.ECLIPTIC_LINE
                         val isLabel = marker.type == MarkerType.RASHI_LABEL || marker.type == MarkerType.NAKSHATRA_LABEL
+                        val isStar = marker.type == MarkerType.STAR_CLUSTER || marker.type == MarkerType.VEDIC_STAR
                         
                         if (isBoundary || isEcliptic) {
                             val color = when (marker.type) {
@@ -318,6 +321,61 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                                         this.textAlign = android.graphics.Paint.Align.CENTER
                                     }
                                 )
+                            }
+                        }
+
+                        if (isStar) {
+                            val dAz = getAngleDiff(marker.azStart, deviceAzimuth)
+                            val dEl = marker.elStart - devicePitch
+                            
+                            val x = center.x + (2 * zoomR * tan(Math.toRadians(dAz / 2.0))).toFloat()
+                            val y = center.y - (2 * zoomR * tan(Math.toRadians(dEl / 2.0))).toFloat()
+
+                            if (abs(dAz) < 90 && x in 0f..size.width && y in 0f..size.height) {
+                                val isDhruva = marker.name.contains("Dhruva")
+                                val isSirius = marker.name.contains("Mrigavyadha")
+                                val isKrittika = marker.name == "Krittika" || marker.name == "" // krittika cluster secondary stars
+                                
+                                val glowColor = when {
+                                    isDhruva -> tertiaryColor
+                                    isSirius -> Color.Cyan
+                                    else -> primaryContainer
+                                }
+                                val glowAlpha = if (isKrittika) 0.3f else 0.6f
+                                val glowSize = (if (isSirius) 30f else 20f) * zoom.coerceAtMost(3f)
+
+                                // 1. Draw the "Glow"
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(glowColor.copy(alpha = glowAlpha), Color.Transparent),
+                                        center = Offset(x, y),
+                                        radius = glowSize
+                                    ),
+                                    radius = glowSize,
+                                    center = Offset(x, y)
+                                )
+
+                                // 2. Draw the Star Core
+                                drawCircle(
+                                    color = Color.White,
+                                    radius = (if (isSirius) 4f else 3f) * sqrt(zoom),
+                                    center = Offset(x, y)
+                                )
+
+                                // 3. Label
+                                if (zoom > 2.5f && marker.name.isNotEmpty()) {
+                                    drawContext.canvas.nativeCanvas.drawText(
+                                        marker.name,
+                                        x,
+                                        y + glowSize + 10f,
+                                        android.graphics.Paint().apply {
+                                            color = Color.White.toArgb()
+                                            textSize = 28f * sqrt(zoom).coerceAtMost(1.5f)
+                                            textAlign = android.graphics.Paint.Align.CENTER
+                                            typeface = Typeface.DEFAULT_BOLD
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
