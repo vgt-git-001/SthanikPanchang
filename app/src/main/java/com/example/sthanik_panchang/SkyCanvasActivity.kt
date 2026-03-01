@@ -1,6 +1,5 @@
 package com.example.sthanik_panchang
 
-import android.content.Context
 import android.graphics.Typeface
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -18,27 +17,25 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import com.example.sthanik_panchang.model.MarkerType
 import com.example.sthanik_panchang.model.PlanetSkyPosition
 import com.example.sthanik_panchang.model.SkyMarker
 import com.example.sthanik_panchang.theme.SthanikPanchangTheme
-import java.util.Locale
 import kotlin.math.*
 import kotlin.random.Random
 
@@ -53,13 +50,14 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
     private val magReading = FloatArray(3)
 
     private val _rotationMatrix = mutableStateOf(FloatArray(9).apply { this[0] = 1f; this[4] = 1f; this[8] = 1f })
+    private var lastUpdate = 0L
 
     // Target zoom factor state
     private val zoomFactor = mutableFloatStateOf(1f)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        sensorManager = getSystemService(SENSOR_SERVICE) as SensorManager
 
         rotationSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
         accelSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
@@ -85,13 +83,13 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
 
                 // Animate zoom for a smooth "Stellarium" feel
                 val animatedZoom by animateFloatAsState(
-                    targetValue = zoomFactor.value,
+                    targetValue = zoomFactor.floatValue,
                     animationSpec = spring(stiffness = Spring.StiffnessLow),
                     label = "zoom"
                 )
 
                 SkyView(planetPositions, skyMarkers, matrix, animatedZoom) { newZoom ->
-                    zoomFactor.value = newZoom
+                    zoomFactor.floatValue = newZoom
                 }
             }
         }
@@ -113,6 +111,9 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
     }
 
     override fun onSensorChanged(event: SensorEvent?) {
+        val now = System.currentTimeMillis()
+        if (now - lastUpdate < 16) return // Cap at ~60fps to save battery
+        
         val m = FloatArray(9)
         var success = false
 
@@ -131,6 +132,7 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
         }
 
         if (success) {
+            lastUpdate = now
             val remapped = FloatArray(9)
             @Suppress("DEPRECATION")
             val rotation = windowManager.defaultDisplay.rotation
@@ -150,32 +152,113 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     fun SkyView(planets: List<PlanetSkyPosition>, markers: List<SkyMarker>, matrix: FloatArray, zoom: Float, onZoomChange: (Float) -> Unit) {
-        val orientation = FloatArray(3)
-        SensorManager.getOrientation(matrix, orientation)
+        val orientation = remember(matrix) {
+            val o = FloatArray(3)
+            SensorManager.getOrientation(matrix, o)
+            o
+        }
 
         val deviceAzimuth = (Math.toDegrees(orientation[0].toDouble()) + 360.0) % 360.0
         val devicePitch = -Math.toDegrees(orientation[1].toDouble())
         val deviceRoll = Math.toDegrees(orientation[2].toDouble()).toFloat()
 
+        var isManualMode by remember { mutableStateOf(false) }
+        var manualAzimuth by remember { mutableDoubleStateOf(0.0) }
+        var manualPitch by remember { mutableDoubleStateOf(0.0) }
+
+        val currentAzimuth = if (isManualMode) manualAzimuth else deviceAzimuth
+        val currentPitch = if (isManualMode) manualPitch else devicePitch
+        val currentRoll = if (isManualMode) 0f else deviceRoll
+
         // Generate a static star field once
-        val stars = remember { List(200) { Offset(Random.nextFloat(), Random.nextFloat()) } }
+        val stars = remember { List(300) { Offset(Random.nextFloat(), Random.nextFloat()) } }
+        var canvasSize by remember { mutableStateOf(Size.Zero) }
+        val starPoints = remember(stars, canvasSize) {
+            if (canvasSize == Size.Zero) emptyList()
+            else stars.map { Offset(it.x * canvasSize.width, it.y * canvasSize.height) }
+        }
+
         val secondaryColor = MaterialTheme.colorScheme.secondary.toArgb()
         val tertiaryColor = MaterialTheme.colorScheme.tertiary
+        val tertiaryColorArgb = tertiaryColor.toArgb()
         val outlineVariant = MaterialTheme.colorScheme.outlineVariant
+        val outlineVariantArgb = outlineVariant.toArgb()
         val primaryContainer = MaterialTheme.colorScheme.primaryContainer
+
+        // Pre-create Paint objects outside DrawScope to avoid allocation during draw
+        val cardinalPaint = remember(zoom, secondaryColor) {
+            android.graphics.Paint().apply {
+                color = secondaryColor
+                textSize = (45f / sqrt(zoom)).coerceAtLeast(20f)
+                isFakeBoldText = true
+                textAlign = android.graphics.Paint.Align.CENTER
+                isAntiAlias = false // Faster rendering
+            }
+        }
+        
+        val rashiLabelPaint = remember(zoom, tertiaryColorArgb) {
+            android.graphics.Paint().apply {
+                color = tertiaryColorArgb
+                textSize = 32f * sqrt(zoom).coerceAtMost(2f)
+                textAlign = android.graphics.Paint.Align.CENTER
+                isAntiAlias = false
+            }
+        }
+
+        val nakshatraLabelPaint = remember(zoom, outlineVariantArgb) {
+            android.graphics.Paint().apply {
+                color = outlineVariantArgb
+                textSize = 24f * sqrt(zoom).coerceAtMost(2f)
+                textAlign = android.graphics.Paint.Align.CENTER
+                isAntiAlias = false
+            }
+        }
+
+        val starLabelPaint = remember(zoom) {
+            android.graphics.Paint().apply {
+                color = android.graphics.Color.WHITE
+                textSize = 28f * sqrt(zoom).coerceAtMost(1.5f)
+                textAlign = android.graphics.Paint.Align.CENTER
+                typeface = Typeface.DEFAULT_BOLD
+                isAntiAlias = false
+            }
+        }
+
+        val planetLabelPaint = remember(zoom) {
+            android.graphics.Paint().apply {
+                color = android.graphics.Color.WHITE
+                textAlign = android.graphics.Paint.Align.CENTER
+                isAntiAlias = false
+            }
+        }
+
+        val directions = remember { listOf(0.0 to "N", 90.0 to "E", 180.0 to "S", 270.0 to "W") }
+
+        // Outside the Canvas, remember these to avoid re-allocation
+        val boundaryPath = remember { Path() }
+        val stroke1 = with(LocalDensity.current) { 1.dp.toPx() }
+        val stroke08 = with(LocalDensity.current) { 0.8.dp.toPx() }
 
         Box(modifier = Modifier.fillMaxSize()) {
             Canvas(modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(Unit) {
-                    detectTransformGestures { _, _, zoomChange, _ ->
-                        val newZoom = (zoomFactor.value * zoomChange).coerceIn(1.0f, 20.0f)
+                .onSizeChanged { canvasSize = it.toSize() }
+                .pointerInput(isManualMode) {
+                    detectTransformGestures { _, pan, zoomChange, _ ->
+                        val newZoom = (zoomFactor.floatValue * zoomChange).coerceIn(1.0f, 20.0f)
                         onZoomChange(newZoom)
+
+                        if (isManualMode) {
+                            val sensitivity = 0.15f / zoomFactor.floatValue
+                            manualAzimuth = (manualAzimuth - (pan.x * sensitivity)) % 360.0
+                            if (manualAzimuth < 0) manualAzimuth += 360.0
+                            manualPitch = (manualPitch + (pan.y * sensitivity)).coerceIn(-90.0, 90.0)
+                        }
                     }
                 }
             ) {
                 val center = Offset(size.width / 2f, size.height / 2f)
-                val zoomR = (size.width / 2f) * zoom
+                val zoomR2 = size.width * zoom
 
                 // 1. M3 Atmospheric Gradient
                 drawRect(
@@ -186,22 +269,27 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                     )
                 )
 
-                // 2. Star Field (Static background noise)
-                stars.forEach { star ->
-                    drawCircle(Color.White.copy(alpha = 0.3f), radius = 1f, center = Offset(star.x * size.width, star.y * size.height))
+                // 2. Star Field (Optimized with drawPoints)
+                if (starPoints.isNotEmpty()) {
+                    drawPoints(
+                        points = starPoints,
+                        pointMode = PointMode.Points,
+                        color = Color.White.copy(alpha = 0.3f),
+                        strokeWidth = 2f
+                    )
                 }
 
-                rotate(degrees = -deviceRoll, pivot = center) {
-                    val horizonY = center.y - (2 * zoomR * tan(Math.toRadians(-devicePitch / 2.0))).toFloat()
+                rotate(degrees = -currentRoll, pivot = center) {
+                    val pitchOffset = fastTanHalf(-currentPitch)
+                    val horizonY = center.y - (zoomR2 * pitchOffset)
 
-                    // 3. M3 Ground (Deep Surface Color)
+                    // 3. M3 Ground
                     drawRect(
                         color = Color(0xFF0A0C0A),
                         topLeft = Offset(-size.width * 20, horizonY),
                         size = Size(size.width * 40, size.height * 20)
                     )
 
-                    // Draw Haze Gradient above horizon
                     drawRect(
                         brush = Brush.verticalGradient(
                             0f to Color.Transparent,
@@ -213,7 +301,6 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                         size = Size(size.width * 41, 100f)
                     )
 
-                    // Draw Horizon Line
                     drawLine(
                         color = Color.Cyan.copy(alpha = 0.2f),
                         start = Offset(-size.width * 20, horizonY),
@@ -221,10 +308,11 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                         strokeWidth = 1.dp.toPx()
                     )
 
-                    // Subtle Azimuthal Grid (Spherical Context)
+                    // Subtle Azimuthal Grid
                     for (alt in listOf(-60.0, -30.0, 30.0, 60.0)) {
-                        val yGrid = center.y - (2 * zoomR * tan(Math.toRadians((alt - devicePitch) / 2.0))).toFloat()
-                        if (abs(alt - devicePitch) < 90) {
+                        val dEl = alt - currentPitch
+                        if (abs(dEl) < 90) {
+                            val yGrid = center.y - (zoomR2 * fastTanHalf(dEl))
                             drawLine(
                                 Color.White.copy(alpha = 0.05f),
                                 Offset(-size.width * 20, yGrid),
@@ -235,186 +323,156 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                     }
 
                     // Cardinal Points
-                    val directions = listOf(0.0 to "N", 90.0 to "E", 180.0 to "S", 270.0 to "W")
                     directions.forEach { (az, label) ->
-                        val dAz = getAngleDiff(az, deviceAzimuth)
-                        val dEl = 0.0 - devicePitch
-
-                        val x = center.x + (2 * zoomR * tan(Math.toRadians(dAz / 2.0))).toFloat()
-                        val y = center.y - (2 * zoomR * tan(Math.toRadians(dEl / 2.0))).toFloat()
-
-                        if (abs(dAz) < 90 && abs(dEl) < 90) {
-                            drawContext.canvas.nativeCanvas.drawText(label, x, y - 15f, android.graphics.Paint().apply {
-                                color = secondaryColor
-                                textSize = (45f / sqrt(zoom)).coerceAtLeast(20f)
-                                isFakeBoldText = true
-                                textAlign = android.graphics.Paint.Align.CENTER
-                            })
+                        val dAz = getAngleDiff(az, currentAzimuth)
+                        if (abs(dAz) < 90) {
+                            val dEl = 0.0 - currentPitch
+                            if (abs(dEl) < 90) {
+                                val x = center.x + (zoomR2 * fastTanHalf(dAz))
+                                val y = center.y - (zoomR2 * fastTanHalf(dEl))
+                                drawContext.canvas.nativeCanvas.drawText(label, x, y - 15f, cardinalPaint)
+                            }
                         }
                     }
 
-                    // --- DRAW MARKERS (Segmented for Natural Sphere Look) ---
+                    // --- DRAW MARKERS ---
                     markers.forEach { marker ->
+                        val dAzStart = getAngleDiff(marker.azStart, currentAzimuth)
+                        // Culling: If the start is way off screen, skip
+                        if (abs(dAzStart) > 100) return@forEach
+
                         val isBoundary = marker.type == MarkerType.RASHI_BOUNDARY || marker.type == MarkerType.NAKSHATRA_DIVIDER
                         val isEcliptic = marker.type == MarkerType.ECLIPTIC_LINE
                         val isLabel = marker.type == MarkerType.RASHI_LABEL || marker.type == MarkerType.NAKSHATRA_LABEL
                         val isStar = marker.type == MarkerType.STAR_CLUSTER || marker.type == MarkerType.VEDIC_STAR
                         
+                        // --- OPTIMIZED LINE DRAWING (using Path instead of multiple drawLines) ---
                         if (isBoundary || isEcliptic) {
                             val color = when (marker.type) {
-                                MarkerType.RASHI_BOUNDARY -> tertiaryColor
-                                MarkerType.ECLIPTIC_LINE -> Color.Cyan.copy(alpha = 0.1f)
-                                else -> outlineVariant
+                                MarkerType.RASHI_BOUNDARY -> tertiaryColor.copy(alpha = 0.4f)
+                                MarkerType.ECLIPTIC_LINE -> Color.Cyan.copy(alpha = 0.15f)
+                                else -> outlineVariant.copy(alpha = 0.3f)
                             }
-                            val stroke = if (marker.type == MarkerType.RASHI_BOUNDARY) 1.5.dp.toPx() else 0.8.dp.toPx()
+                            val strokeWidth = if (marker.type == MarkerType.RASHI_BOUNDARY) stroke1 else stroke08
                             
-                            val steps = if (isEcliptic) 20 else 10 
-                            for (i in 0 until steps) {
-                                val frac1 = i.toDouble() / steps
-                                val frac2 = (i + 1).toDouble() / steps
-                                
-                                val currentAz = marker.azStart + frac1 * getAngleDiff(marker.azEnd, marker.azStart)
-                                val currentEl = marker.elStart + frac1 * (marker.elEnd - marker.elStart)
-                                
-                                val nextAz = marker.azStart + frac2 * getAngleDiff(marker.azEnd, marker.azStart)
-                                val nextEl = marker.elStart + frac2 * (marker.elEnd - marker.elStart)
-
-                                val dAz1 = getAngleDiff(currentAz, deviceAzimuth)
-                                val dEl1 = currentEl - devicePitch
-                                
-                                val dAz2 = getAngleDiff(nextAz, deviceAzimuth)
-                                val dEl2 = nextEl - devicePitch
-
-                                if (abs(dAz1) < 90 && abs(dEl1) < 90 && abs(dAz2) < 90 && abs(dEl2) < 90) {
-                                    val x1 = center.x + (2 * zoomR * tan(Math.toRadians(dAz1 / 2.0))).toFloat()
-                                    val y1 = center.y - (2 * zoomR * tan(Math.toRadians(dEl1 / 2.0))).toFloat()
-                                    val x2 = center.x + (2 * zoomR * tan(Math.toRadians(dAz2 / 2.0))).toFloat()
-                                    val y2 = center.y - (2 * zoomR * tan(Math.toRadians(dEl2 / 2.0))).toFloat()
-
-                                    drawLine(
-                                        color = color,
-                                        start = Offset(x1, y1),
-                                        end = Offset(x2, y2),
-                                        strokeWidth = stroke,
-                                        pathEffect = if (marker.type == MarkerType.RASHI_BOUNDARY || isEcliptic) null else PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
-                                    )
-                                }
-                            }
-                        }
-
-                        if (isLabel) {
-                            val dAz = getAngleDiff(marker.azStart, deviceAzimuth)
-                            val dEl = marker.elStart - devicePitch
+                            // Reduce steps when zoomed out to save CPU
+                            val steps = if (zoom > 5f) 20 else 10 
                             
-                            val xLabel = center.x + (2 * zoomR * tan(Math.toRadians(dAz / 2.0))).toFloat()
-                            val yLabel = center.y - (2 * zoomR * tan(Math.toRadians(dEl / 2.0))).toFloat()
+                            boundaryPath.reset()
+                            var firstPoint = true
 
-                            if (abs(dAz) < 60 && xLabel in 0f..size.width && yLabel in 0f..size.height) {
-                                drawContext.canvas.nativeCanvas.drawText(
-                                    marker.name,
-                                    xLabel,
-                                    yLabel,
-                                    android.graphics.Paint().apply {
-                                        this.color = (if (marker.type == MarkerType.RASHI_LABEL) tertiaryColor else outlineVariant).toArgb()
-                                        this.textSize = (if (marker.type == MarkerType.RASHI_LABEL) 32f else 24f) * sqrt(zoom).coerceAtMost(2f)
-                                        this.alpha = 255
-                                        this.textAlign = android.graphics.Paint.Align.CENTER
+                            for (i in 0..steps) {
+                                val frac = i.toDouble() / steps
+                                val currentAzStep = marker.azStart + frac * getAngleDiff(marker.azEnd, marker.azStart)
+                                val currentElStep = marker.elStart + frac * (marker.elEnd - marker.elStart)
+                                
+                                val dAz = getAngleDiff(currentAzStep, currentAzimuth)
+                                val dEl = currentElStep - currentPitch
+
+                                if (abs(dAz) < 90 && abs(dEl) < 90) {
+                                    val x = center.x + (zoomR2 * fastTanHalf(dAz))
+                                    val y = center.y - (zoomR2 * fastTanHalf(dEl))
+                                    
+                                    if (firstPoint) {
+                                        boundaryPath.moveTo(x, y)
+                                        firstPoint = false
+                                    } else {
+                                        boundaryPath.lineTo(x, y)
                                     }
-                                )
+                                } else {
+                                    firstPoint = true // Reset on out-of-bounds to avoid crossing the camera
+                                }
+                            }
+                            drawPath(path = boundaryPath, color = color, style = Stroke(width = strokeWidth))
+                        }
+
+                        // --- OPTIMIZED LABELS WITH SPACING ---
+                        if (isLabel) {
+                            // Offset Y based on type to prevent overlap with planets on the ecliptic
+                            val verticalOffset = when(marker.type) {
+                                MarkerType.RASHI_LABEL -> -60f // Move Rashi labels higher
+                                MarkerType.NAKSHATRA_LABEL -> -30f // Nakshatras slightly above ecliptic
+                                else -> 0f
+                            }
+                            
+                            val dEl = marker.elStart - currentPitch
+                            if (abs(dAzStart) < 60 && abs(dEl) < 60) {
+                                val xLabel = center.x + (zoomR2 * fastTanHalf(dAzStart))
+                                val yLabel = center.y - (zoomR2 * fastTanHalf(dEl)) + verticalOffset
+
+                                if (xLabel in 0f..size.width && yLabel in 0f..size.height) {
+                                    val paint = if (marker.type == MarkerType.RASHI_LABEL) rashiLabelPaint else nakshatraLabelPaint
+                                    // Reduce label alpha via paint to make it less distracting
+                                    paint.alpha = (255 * 0.7f).toInt() 
+                                    drawContext.canvas.nativeCanvas.drawText(marker.name, xLabel, yLabel, paint)
+                                }
                             }
                         }
 
+                        // --- STAR FIELD (Using DrawScope circles) ---
                         if (isStar) {
-                            val dAz = getAngleDiff(marker.azStart, deviceAzimuth)
-                            val dEl = marker.elStart - devicePitch
-                            
-                            val x = center.x + (2 * zoomR * tan(Math.toRadians(dAz / 2.0))).toFloat()
-                            val y = center.y - (2 * zoomR * tan(Math.toRadians(dEl / 2.0))).toFloat()
+                            val dEl = marker.elStart - currentPitch
+                            if (abs(dAzStart) < 90 && abs(dEl) < 90) {
+                                val x = center.x + (zoomR2 * fastTanHalf(dAzStart))
+                                val y = center.y - (zoomR2 * fastTanHalf(dEl))
 
-                            if (abs(dAz) < 90 && x in 0f..size.width && y in 0f..size.height) {
-                                val isDhruva = marker.name.contains("Dhruva")
-                                val isSirius = marker.name.contains("Mrigavyadha")
-                                val isKrittika = marker.name == "Krittika" || marker.name == "" // krittika cluster secondary stars
-                                
-                                val glowColor = when {
-                                    isDhruva -> tertiaryColor
-                                    isSirius -> Color.Cyan
-                                    else -> primaryContainer
-                                }
-                                val glowAlpha = if (isKrittika) 0.3f else 0.6f
-                                val glowSize = (if (isSirius) 30f else 20f) * zoom.coerceAtMost(3f)
+                                if (x in -50f..size.width + 50f && y in -50f..size.height + 50f) {
+                                    // Optimization: Skip glow for tiny stars or when zoomed out
+                                    val isMajorStar = marker.name.contains("Dhruva") || marker.name.contains("Mrigavyadha")
+                                    
+                                    if (isMajorStar || zoom > 3f) {
+                                        val glowSize = (if (marker.name.contains("Mrigavyadha")) 30f else 20f) * zoom.coerceAtMost(2f)
+                                        drawCircle(
+                                            brush = Brush.radialGradient(
+                                                0f to Color.White.copy(alpha = 0.4f), 
+                                                1f to Color.Transparent,
+                                                center = Offset(x, y),
+                                                radius = glowSize
+                                            ),
+                                            radius = glowSize,
+                                            center = Offset(x, y)
+                                        )
+                                    }
 
-                                // 1. Draw the "Glow"
-                                drawCircle(
-                                    brush = Brush.radialGradient(
-                                        colors = listOf(glowColor.copy(alpha = glowAlpha), Color.Transparent),
-                                        center = Offset(x, y),
-                                        radius = glowSize
-                                    ),
-                                    radius = glowSize,
-                                    center = Offset(x, y)
-                                )
-
-                                // 2. Draw the Star Core
-                                drawCircle(
-                                    color = Color.White,
-                                    radius = (if (isSirius) 4f else 3f) * sqrt(zoom),
-                                    center = Offset(x, y)
-                                )
-
-                                // 3. Label
-                                if (zoom > 2.5f && marker.name.isNotEmpty()) {
-                                    drawContext.canvas.nativeCanvas.drawText(
-                                        marker.name,
-                                        x,
-                                        y + glowSize + 10f,
-                                        android.graphics.Paint().apply {
-                                            color = Color.White.toArgb()
-                                            textSize = 28f * sqrt(zoom).coerceAtMost(1.5f)
-                                            textAlign = android.graphics.Paint.Align.CENTER
-                                            typeface = Typeface.DEFAULT_BOLD
-                                        }
+                                    drawCircle(
+                                        color = Color.White.copy(alpha = 0.9f),
+                                        radius = (if (isMajorStar) 3.5f else 2f) * sqrt(zoom).coerceAtMost(2f),
+                                        center = Offset(x, y)
                                     )
                                 }
                             }
                         }
                     }
 
-                    // 4. Planets with M3 Glow
+                    // 4. Planets
                     planets.forEach { planet ->
-                        val dAz = getAngleDiff(planet.azimuth, deviceAzimuth)
-                        val dEl = planet.elevation - devicePitch
-                        val x = center.x + (2 * zoomR * tan(Math.toRadians(dAz / 2.0))).toFloat()
-                        val y = center.y - (2 * zoomR * tan(Math.toRadians(dEl / 2.0))).toFloat()
+                        val dAz = getAngleDiff(planet.azimuth, currentAzimuth)
+                        if (abs(dAz) > 90) return@forEach
+                        
+                        val dEl = planet.elevation - currentPitch
+                        if (abs(dEl) > 90) return@forEach
 
-                        if (abs(dAz) < 85 && abs(dEl) < 85) { 
-                            if (x in -100f..size.width + 100f && y in -100f..size.height + 100f) {
-                                val dotRadius = (4.dp.toPx() * sqrt(zoom)).coerceIn(4f, 20f)
-                                val glowRadius = (12.dp.toPx() * sqrt(zoom)).coerceIn(10f, 50f)
-                                val labelSize = (32f * sqrt(zoom)).coerceIn(20f, 60f)
+                        val x = center.x + (zoomR2 * fastTanHalf(dAz))
+                        val y = center.y - (zoomR2 * fastTanHalf(dEl))
 
-                                drawCircle(
-                                    color = Color.White.copy(alpha = 0.2f),
-                                    radius = glowRadius,
-                                    center = Offset(x, y)
-                                )
-                                drawCircle(
-                                    color = Color.White,
-                                    radius = dotRadius,
-                                    center = Offset(x, y)
-                                )
+                        if (x in -100f..size.width + 100f && y in -100f..size.height + 100f) {
+                            val dotRadius = (4.dp.toPx() * sqrt(zoom)).coerceIn(4f, 20f)
+                            val glowRadius = (12.dp.toPx() * sqrt(zoom)).coerceIn(10f, 50f)
+                            val labelSize = (32f * sqrt(zoom)).coerceIn(20f, 60f)
 
-                                drawContext.canvas.nativeCanvas.drawText(
-                                    planet.name,
-                                    x,
-                                    y - glowRadius - 10f,
-                                    android.graphics.Paint().apply {
-                                        color = android.graphics.Color.WHITE
-                                        textSize = labelSize
-                                        textAlign = android.graphics.Paint.Align.CENTER
-                                    }
-                                )
-                            }
+                            drawCircle(
+                                color = Color.White.copy(alpha = 0.2f),
+                                radius = glowRadius,
+                                center = Offset(x, y)
+                            )
+                            drawCircle(
+                                color = Color.White,
+                                radius = dotRadius,
+                                center = Offset(x, y)
+                            )
+
+                            planetLabelPaint.textSize = labelSize
+                            drawContext.canvas.nativeCanvas.drawText(planet.name, x, y - glowRadius - 10f, planetLabelPaint)
                         }
                     }
                 }
@@ -437,28 +495,29 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                 }
             )
 
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(24.dp)
-                    .fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                tonalElevation = 4.dp
-            ) {
-                Column(Modifier.padding(16.dp)) {
-                    Text(
-                        text = "Current Orientation",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Azimuth: ${deviceAzimuth.toInt()}°", style = MaterialTheme.typography.bodySmall)
-                        Text("Pitch: ${devicePitch.toInt()}°", style = MaterialTheme.typography.bodySmall)
-                        Text("Zoom: ${String.format(Locale.getDefault(), "%.1f", zoom)}x", style = MaterialTheme.typography.bodySmall)
+            ExtendedFloatingActionButton(
+                onClick = {
+                    if (!isManualMode) {
+                        manualAzimuth = deviceAzimuth
+                        manualPitch = devicePitch
                     }
+                    isManualMode = !isManualMode
+                },
+                modifier = Modifier
+                    .padding(16.dp)
+                    .align(Alignment.BottomEnd),
+                containerColor = if (isManualMode) MaterialTheme.colorScheme.primaryContainer 
+                                else MaterialTheme.colorScheme.secondaryContainer,
+                icon = {
+                    Icon(
+                        imageVector = if (isManualMode) Icons.Default.TouchApp else Icons.Default.Explore,
+                        contentDescription = null
+                    )
+                },
+                text = { 
+                    Text(if (isManualMode) "Manual Mode" else "Device Sensor") 
                 }
-            }
+            )
         }
     }
 }
@@ -468,4 +527,17 @@ private fun getAngleDiff(target: Double, current: Double): Double {
     while (diff > 180) diff -= 360.0
     while (diff < -180) diff += 360.0
     return diff
+}
+
+/**
+ * Small angle approximation for tan(toRadians(angleDeg / 2.0)).
+ * Visual difference is negligible for angles < 20 degrees but much faster.
+ */
+private fun fastTanHalf(angleDeg: Double): Float {
+    val halfAngleRad = angleDeg * (PI / 360.0)
+    return if (abs(angleDeg) < 20.0) {
+        halfAngleRad.toFloat()
+    } else {
+        tan(halfAngleRad).toFloat()
+    }
 }
