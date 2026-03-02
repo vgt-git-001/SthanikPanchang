@@ -91,6 +91,10 @@ open class DefaultLocalizer : PanchangLocalizer {
         "Pradosha", "Nishitha", "Triyama", "Usha"
     )
 
+    protected val vedicStars = listOf(
+        "Dhruva", "Agastya", "Mrigavyadha", "Abhijit", "Kratu", "Pulaha", "Pulastya", "Atri", "Angiras", "Vasistha", "Marichi", "Arundhati"
+    )
+
     override fun getTithiName(number: Int): String = tithis.getOrElse(number - 1) { "Tithi $number" }
     override fun getNakshatraName(number: Int): String = nakshatras.getOrElse(number - 1) { "Naksatra $number" }
     override fun getYogaName(number: Int): String = yogas.getOrElse(number - 1) { "Yoga $number" }
@@ -135,6 +139,8 @@ open class DefaultLocalizer : PanchangLocalizer {
             else -> "Planet $planetId"
         }
     }
+
+    override fun getVedicStarName(index: Int): String = vedicStars.getOrElse(index) { "Star $index" }
 
     override fun formatNumber(number: Any): String = number.toString()
 

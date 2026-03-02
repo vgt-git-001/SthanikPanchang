@@ -42,6 +42,7 @@ data class LanguageData(
     val praharas: List<String> = emptyList(),
     val ayanaNames: Map<String, String>,
     val pakshaNames: Map<String, String>,
-    val planets: Map<String, String> = emptyMap(),
+    val planets: List<String> = emptyList(),
+    val vedicStars: List<String> = emptyList(),
     val digits: String? = null
 )

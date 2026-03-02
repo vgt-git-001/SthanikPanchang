@@ -630,7 +630,7 @@ class PanchangCalculator(private val swe: SwissEph) {
         val planets = listOf(
             SweConst.SE_SUN, SweConst.SE_MOON, SweConst.SE_MARS,
             SweConst.SE_MERCURY, SweConst.SE_JUPITER, SweConst.SE_VENUS,
-            SweConst.SE_SATURN, SweConst.SE_TRUE_NODE
+            SweConst.SE_SATURN, SweConst.SE_TRUE_NODE, 100
         )
         val pos = DoubleArray(6)
         val serr = StringBuffer(256)
@@ -639,7 +639,12 @@ class PanchangCalculator(private val swe: SwissEph) {
 
         return planets.map { pid ->
             // Use tropical ecliptic for horizontal conversion
-            swe.swe_calc_ut(jd, pid, SweConst.SEFLG_SWIEPH, pos, serr)
+            if (pid == 100) {
+                swe.swe_calc_ut(jd, SweConst.SE_TRUE_NODE, SweConst.SEFLG_SWIEPH, pos, serr)
+                pos[0] = (pos[0] + 180.0) % 360.0
+            } else {
+                swe.swe_calc_ut(jd, pid, SweConst.SEFLG_SWIEPH, pos, serr)
+            }
 
             xin[0] = pos[0] // longitude
             xin[1] = pos[1] // latitude
@@ -656,12 +661,32 @@ class PanchangCalculator(private val swe: SwissEph) {
                 xout
             )
 
+            var phase = 0.5
+            var phaseAngle = 0.0
+            if (pid == SweConst.SE_MOON) {
+                val attr = DoubleArray(20)
+                val error = StringBuffer(256)
+                swe.swe_pheno_ut(jd, SweConst.SE_MOON, SweConst.SEFLG_SWIEPH, attr, error)
+                val illuminatedFraction = attr[1]
+                
+                // Convert illuminated fraction to 0.0 -> 0.5 -> 1.0 phase cycle using tithi
+                val tithiValue = getTithiValueAt(jd)
+                phase = if (tithiValue <= 180.0) {
+                    illuminatedFraction * 0.5 // Waxing: 0 to 0.5
+                } else {
+                    1.0 - (illuminatedFraction * 0.5) // Waning: 0.5 to 1.0
+                }
+                phaseAngle = attr[4] // Position angle of the bright limb
+            }
+
             PlanetSkyPosition(
                 id = pid,
                 name = localizer.getPlanetName(pid),
                 // Normalize azimuth: 0=North, 90=East, 180=South, 270=West
                 azimuth = (xout[0] + 180.0) % 360.0,
-                elevation = xout[1]
+                elevation = xout[1],
+                phase = phase,
+                phaseAngle = phaseAngle
             )
         }
     }

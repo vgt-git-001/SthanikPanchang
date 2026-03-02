@@ -336,6 +336,7 @@ fun CustomizeHomeDialog(preferences: AppPreferences, onUpdateOrder: (List<Pancha
         if (PanchangCardId.VEDIC_CLOCK !in list) list.add(1, PanchangCardId.VEDIC_CLOCK)
         if (PanchangCardId.ALERT_HEALTH !in list) list.add(PanchangCardId.ALERT_HEALTH)
         if (PanchangCardId.PLANETS_SUMMARY !in list) list.add(PanchangCardId.PLANETS_SUMMARY)
+        if (PanchangCardId.SKY_VIEW !in list) list.add(PanchangCardId.SKY_VIEW)
         list
     }
 
@@ -370,7 +371,7 @@ fun PanchangDisplay(
 ) {
     val config = LocalConfiguration.current
     val gridCols = if (config.screenWidthDp < 600) 2 else 4
-    val gridIds = setOf(PanchangCardId.TITHI, PanchangCardId.NAKSHATRA, PanchangCardId.YOGA, PanchangCardId.KARANA, PanchangCardId.PRAHARA, PanchangCardId.ALERT_HEALTH, PanchangCardId.PLANETS_SUMMARY)
+    val gridIds = setOf(PanchangCardId.TITHI, PanchangCardId.NAKSHATRA, PanchangCardId.YOGA, PanchangCardId.KARANA, PanchangCardId.PRAHARA, PanchangCardId.ALERT_HEALTH, PanchangCardId.PLANETS_SUMMARY, PanchangCardId.SKY_VIEW)
 
     val cardOrder = remember(prefs.homeCardOrder) {
         val list = prefs.homeCardOrder.toMutableList()
@@ -378,6 +379,7 @@ fun PanchangDisplay(
         if (PanchangCardId.ALERT_HEALTH !in list) list.add(PanchangCardId.ALERT_HEALTH)
         if (PanchangCardId.PRAHARA !in list) list.add(PanchangCardId.PRAHARA)
         if (PanchangCardId.PLANETS_SUMMARY !in list) list.add(PanchangCardId.PLANETS_SUMMARY)
+        if (PanchangCardId.SKY_VIEW !in list) list.add(PanchangCardId.SKY_VIEW)
         list
     }
 
@@ -436,12 +438,46 @@ fun PanchangCardDispatcher(
         PanchangCardId.SANDHYA_TIMES -> SandhyaTimesCard(todayPanchang, localizer, modifier)
         PanchangCardId.WESTERN_CALENDAR -> GregorianDetailsCard(selectedPanchang, localizer, timezoneId, isTodaySelected, onSelectDate, onResetToday, onClickJulian, modifier)
         PanchangCardId.ALERT_HEALTH -> NotificationHealthTile(LocalContext.current, modifier)
+        PanchangCardId.SKY_VIEW -> SkyViewCard(todayPanchang, modifier)
+    }
+}
+
+@Composable
+fun SkyViewCard(panchang: SthanikPanchang, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    Card(
+        modifier = modifier.aspectRatio(1f).clickable {
+            val intent = Intent(context, SkyCanvasActivity::class.java).apply {
+                putParcelableArrayListExtra("PLANET_SKY_POSITIONS", ArrayList(panchang.planetSkyPositions))
+                putParcelableArrayListExtra("SKY_MARKERS", ArrayList(panchang.skyMarkers))
+            }
+            context.startActivity(intent)
+        },
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = RoundedCornerShape(28.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp).fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+            Text("SKY VIEW", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, letterSpacing = 1.sp)
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                Icon(
+                    Icons.Default.Explore,
+                    contentDescription = null,
+                    modifier = Modifier.size(48.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.height(8.dp))
+                Text("Explore Sky", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Icon(Icons.Default.OpenInFull, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+            }
+        }
     }
 }
 
 @Composable
 fun NotificationHealthTile(context: Context, modifier: Modifier = Modifier) {
-    var refreshCounter by remember { mutableIntStateOf(0) }
+    var refreshCounter by remember { mutableStateOf(0) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -604,23 +640,12 @@ fun handleHealthFix(context: Context, state: HealthState) {
 fun VaraHeroCard(panchang: SthanikPanchang, localizer: PanchangLocalizer, timezoneId: String, prefs: AppPreferences, modifier: Modifier = Modifier) {
     val labels = panchang.labels
     var isExpanded by remember { mutableStateOf(false) }
-    val context = LocalContext.current
     Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(28.dp), modifier = modifier) {
         Column(modifier = Modifier.padding(vertical = 24.dp, horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 val yrL = if (prefs.yearSystem == YearSystem.VIKRAM) labels.vikram else labels.shaka
                 val yrV = if (prefs.yearSystem == YearSystem.VIKRAM) panchang.vikramSamvat else panchang.shakaSamvat
                 Text("$yrL ${localizer.formatNumber(yrV)} • ${panchang.samvatsara}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
-                
-                IconButton(onClick = {
-                    val intent = Intent(context, SkyCanvasActivity::class.java).apply {
-                        putParcelableArrayListExtra("PLANET_SKY_POSITIONS", ArrayList(panchang.planetSkyPositions))
-                        putParcelableArrayListExtra("SKY_MARKERS", ArrayList(panchang.skyMarkers))
-                    }
-                    context.startActivity(intent)
-                }) {
-                    Icon(Icons.Default.Explore, contentDescription = "Sky View", tint = MaterialTheme.colorScheme.primary)
-                }
             }
             Spacer(Modifier.height(8.dp))
             Text(panchang.vara.name, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
@@ -1151,7 +1176,7 @@ fun CategoryItem(title: String, subtitle: String, icon: ImageVector, onClick: ()
 @Composable
 fun ReminderConfigSheet(reminderName: String, current: ReminderConfig, onSave: (ReminderConfig) -> Unit) {
     var style by remember { mutableStateOf(current.alertStyle) }
-    var time by remember { mutableFloatStateOf(current.leadTimeMinutes.toFloat()) }
+    var time by remember { mutableStateOf(current.leadTimeMinutes.toFloat()) }
     Column(modifier = Modifier.padding(24.dp).padding(bottom = 32.dp)) {
         Text(reminderName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(24.dp))
@@ -1182,9 +1207,9 @@ fun JulianDetailScreen(panchang: SthanikPanchang, localizer: PanchangLocalizer, 
                     item { Spacer(Modifier.height(8.dp)) }
                     item { Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(MaterialTheme.colorScheme.primaryContainer)) { Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) { Text(formatFullDate(panchang.date, timezoneId), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary); Spacer(Modifier.height(8.dp)); Text("${panchang.vara.name}, ${panchang.lunarMonth}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center); Text("${panchang.paksha} ${panchang.tithi.name}", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center); Spacer(Modifier.height(12.dp)); val yrL = if (prefs.yearSystem == YearSystem.VIKRAM) panchang.labels.vikram else panchang.labels.shaka; val yrV = if (prefs.yearSystem == YearSystem.VIKRAM) panchang.vikramSamvat else panchang.shakaSamvat; Text("$yrL ${localizer.formatNumber(yrV)} • ${panchang.samvatsara}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(0.8f), textAlign = TextAlign.Center); Spacer(Modifier.height(16.dp)); HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(0.1f)); Spacer(Modifier.height(16.dp)); Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { TimeDisplaySmall(panchang.labels.sunrise, localizer.formatNumber(formatTime(panchang.sunrise, timezoneId))); TimeDisplaySmall(panchang.labels.sunset, localizer.formatNumber(formatTime(panchang.sunset, timezoneId))) }; Spacer(Modifier.height(12.dp)); Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { if (panchang.moonrise != null) { TimeDisplaySmall(panchang.labels.moonrise, localizer.formatNumber(formatTime(panchang.moonrise, timezoneId))) }; if (panchang.moonset != null) { TimeDisplaySmall(panchang.labels.moonset, localizer.formatNumber(formatTime(panchang.moonset, timezoneId))) } } } } }
                     item { CardSection("Panchanga") { Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { val prev = if (panchang.vara.number == 1) 7 else panchang.vara.number - 1; TransitionItem("Vara Transition", localizer.getVaraName(prev), panchang.vara.name, formatTime(panchang.sunrise, timezoneId), localizer); TransitionItem("Tithi Ends", panchang.tithi.name, localizer.getTithiName((panchang.tithi.number % 30) + 1), panchang.tithi.endTimeLocal, localizer); TransitionItem("Nakshatra Ends", panchang.nakshatra.name, localizer.getNakshatraName((panchang.nakshatra.number % 27) + 1), panchang.nakshatra.endTimeLocal, localizer); TransitionItem("Yoga Ends", panchang.yoga.name, localizer.getYogaName((panchang.yoga.number % 27) + 1), panchang.yoga.endTimeLocal, localizer); TransitionItem("Karana Ends", panchang.karana.name, localizer.getKaranaName((panchang.karana.number % 60) + 1), panchang.karana.endTimeLocal, localizer) } } }
-                    
+
                     item { Text("Planet Positions & Transits", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
-                    
+
                     item {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
@@ -1266,8 +1291,8 @@ fun formatFullDate(timestamp: Long, timezoneId: String): String {
 
 @Composable
 fun PlanetsSummaryCard(panchang: SthanikPanchang, localizer: PanchangLocalizer, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    var planetIndex by remember { mutableIntStateOf(0) }
-    val planets = panchang.planetPositions.filter { it.planetId != 100 } 
+    var planetIndex by remember { mutableStateOf(0) }
+    val planets = panchang.planetPositions.filter { it.planetId != 100 }
 
     LaunchedEffect(planets) {
         if (planets.isNotEmpty()) {
@@ -1285,7 +1310,7 @@ fun PlanetsSummaryCard(panchang: SthanikPanchang, localizer: PanchangLocalizer, 
     ) {
         Column(modifier = Modifier.padding(16.dp).fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
             Text(panchang.labels.planetsSummary.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, letterSpacing = 1.sp)
-            
+
             if (planets.isNotEmpty()) {
                 val currentPlanet = planets[planetIndex]
                 AnimatedContent(
@@ -1309,7 +1334,7 @@ fun PlanetsSummaryCard(panchang: SthanikPanchang, localizer: PanchangLocalizer, 
                     }
                 }
             }
-            
+
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 Icon(Icons.Default.OpenInFull, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
             }
@@ -1352,7 +1377,7 @@ fun PlanetsDetailScreen(panchang: SthanikPanchang, localizer: PanchangLocalizer,
                                     PlanetUniformRow(pos, transit, localizer)
                                     if (index < panchang.planetPositions.size - 1) {
                                         HorizontalDivider(
-                                            thickness = 0.5.dp, 
+                                            thickness = 0.5.dp,
                                             color = MaterialTheme.colorScheme.outlineVariant,
                                             modifier = Modifier.padding(horizontal = 16.dp)
                                         )
@@ -1361,7 +1386,7 @@ fun PlanetsDetailScreen(panchang: SthanikPanchang, localizer: PanchangLocalizer,
                             }
                         }
                     }
-                    
+
                     item { Spacer(Modifier.height(24.dp)) }
                 }
             }

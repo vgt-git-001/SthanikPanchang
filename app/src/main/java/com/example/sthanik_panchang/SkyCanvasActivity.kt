@@ -23,6 +23,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -36,6 +37,7 @@ import com.example.sthanik_panchang.model.MarkerType
 import com.example.sthanik_panchang.model.PlanetSkyPosition
 import com.example.sthanik_panchang.model.SkyMarker
 import com.example.sthanik_panchang.theme.SthanikPanchangTheme
+import swisseph.SweConst
 import kotlin.math.*
 import kotlin.random.Random
 
@@ -183,7 +185,6 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
         val tertiaryColorArgb = tertiaryColor.toArgb()
         val outlineVariant = MaterialTheme.colorScheme.outlineVariant
         val outlineVariantArgb = outlineVariant.toArgb()
-        val primaryContainer = MaterialTheme.colorScheme.primaryContainer
 
         // Pre-create Paint objects outside DrawScope to avoid allocation during draw
         val cardinalPaint = remember(zoom, secondaryColor) {
@@ -210,16 +211,6 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                 color = outlineVariantArgb
                 textSize = 24f * sqrt(zoom).coerceAtMost(2f)
                 textAlign = android.graphics.Paint.Align.CENTER
-                isAntiAlias = false
-            }
-        }
-
-        val starLabelPaint = remember(zoom) {
-            android.graphics.Paint().apply {
-                color = android.graphics.Color.WHITE
-                textSize = 28f * sqrt(zoom).coerceAtMost(1.5f)
-                textAlign = android.graphics.Paint.Align.CENTER
-                typeface = Typeface.DEFAULT_BOLD
                 isAntiAlias = false
             }
         }
@@ -417,28 +408,48 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                                 val y = center.y - (zoomR2 * fastTanHalf(dEl))
 
                                 if (x in -50f..size.width + 50f && y in -50f..size.height + 50f) {
-                                    // Optimization: Skip glow for tiny stars or when zoomed out
-                                    val isMajorStar = marker.name.contains("Dhruva") || marker.name.contains("Mrigavyadha")
-                                    
-                                    if (isMajorStar || zoom > 3f) {
-                                        val glowSize = (if (marker.name.contains("Mrigavyadha")) 30f else 20f) * zoom.coerceAtMost(2f)
-                                        drawCircle(
-                                            brush = Brush.radialGradient(
-                                                0f to Color.White.copy(alpha = 0.4f), 
-                                                1f to Color.Transparent,
-                                                center = Offset(x, y),
-                                                radius = glowSize
-                                            ),
-                                            radius = glowSize,
-                                            center = Offset(x, y)
+                                    val isMajorStar =
+                                        marker.name.contains("Dhruva") || marker.name.contains("Mrigavyadha")
+
+                                    // 1. Draw Star Glow/Point
+                                    val glowSize =
+                                        (if (marker.name.contains("Mrigavyadha")) 30f else 20f) * zoom.coerceAtMost(
+                                            2f
                                         )
-                                    }
+                                    drawCircle(
+                                        brush = Brush.radialGradient(
+                                            0f to Color.White.copy(alpha = 0.4f),
+                                            0.4f to Color.Transparent,
+                                            center = Offset(x, y),
+                                            radius = glowSize
+                                        ),
+                                        radius = glowSize,
+                                        center = Offset(x, y)
+                                    )
 
                                     drawCircle(
                                         color = Color.White.copy(alpha = 0.9f),
-                                        radius = (if (isMajorStar) 3.5f else 2f) * sqrt(zoom).coerceAtMost(2f),
+                                        radius = (if (isMajorStar) 3.5f else 2f) * sqrt(zoom).coerceAtMost(
+                                            2f
+                                        ),
                                         center = Offset(x, y)
                                     )
+
+                                    // 2. Draw Star Label
+                                    // Only show labels when zoomed in slightly to avoid clutter,
+                                    // OR always show for major stars like Dhruva.
+                                    if (zoom > 2.5f || isMajorStar) {
+                                        nakshatraLabelPaint.textSize = (24f * sqrt(zoom)).coerceIn(20f, 40f)
+                                        nakshatraLabelPaint.alpha = (255 * 0.8f).toInt()
+                                        nakshatraLabelPaint.textAlign = android.graphics.Paint.Align.LEFT
+
+                                        drawContext.canvas.nativeCanvas.drawText(
+                                            marker.name,
+                                            x + 25f,
+                                            y + 25f,
+                                            nakshatraLabelPaint
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -447,32 +458,126 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                     // 4. Planets
                     planets.forEach { planet ->
                         val dAz = getAngleDiff(planet.azimuth, currentAzimuth)
-                        if (abs(dAz) > 90) return@forEach
-                        
                         val dEl = planet.elevation - currentPitch
-                        if (abs(dEl) > 90) return@forEach
+                        
+                        // Generous culling: allow objects slightly "behind" the 180-deg field of view
+                        if (abs(dAz) > 95 || abs(dEl) > 95) return@forEach
 
                         val x = center.x + (zoomR2 * fastTanHalf(dAz))
                         val y = center.y - (zoomR2 * fastTanHalf(dEl))
 
-                        if (x in -100f..size.width + 100f && y in -100f..size.height + 100f) {
-                            val dotRadius = (4.dp.toPx() * sqrt(zoom)).coerceIn(4f, 20f)
-                            val glowRadius = (12.dp.toPx() * sqrt(zoom)).coerceIn(10f, 50f)
+                        val isNode = planet.id == SweConst.SE_TRUE_NODE || planet.id == 100
+
+                        if (x in -150f..size.width + 150f && y in -150f..size.height + 150f) {
+                            val isSunOrMoon = planet.id == SweConst.SE_SUN || planet.id == SweConst.SE_MOON
+                            
+                            val targetRadius = if (isNode) {
+                                val radius = 12f * zoom.coerceAtMost(2f)
+                                // RAHU & KETU: Kept as mathematical points
+                                drawCircle(
+                                    color = Color.Gray.copy(alpha = 0.6f),
+                                    radius = radius,
+                                    center = Offset(x, y),
+                                    style = Stroke(
+                                        width = 2f,
+                                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 5f))
+                                    )
+                                )
+                                radius
+                            } else {
+                                // 1. Calculate a "Visual Size" factor
+                                val baseMinRadius = if (isSunOrMoon) 25f * zoom else 4f * zoom
+
+                                // PHYSICAL PLANETS: Calculated size and glow
+                                val baseAngularSize = when(planet.id) {
+                                    SweConst.SE_SUN -> 1920f 
+                                    SweConst.SE_MOON -> 1860f
+                                    SweConst.SE_JUPITER -> 45f
+                                    SweConst.SE_VENUS -> 40f
+                                    SweConst.SE_SATURN -> 20f
+                                    SweConst.SE_MARS -> 15f
+                                    else -> 8f
+                                }
+
+                                val planetColor = when(planet.id) {
+                                    SweConst.SE_SUN -> Color(0xFFFFD700)
+                                    SweConst.SE_MOON -> Color.White
+                                    SweConst.SE_MARS -> Color(0xFFFAB29B)
+                                    SweConst.SE_JUPITER -> Color(0xFFFFE0B2)
+                                    SweConst.SE_SATURN -> Color(0xFFFDE3A7)
+                                    SweConst.SE_VENUS -> Color(0xFFFFFDE7)
+                                    SweConst.SE_MERCURY -> Color(0xFFFFF9C4)
+                                    else -> Color.White
+                                }
+
+                                // 2. Adjust physical radius calculation
+                                val visualScale = if (isSunOrMoon) 2.5f else 1.0f 
+                                val angularSizeDeg = baseAngularSize / 3600f
+                                val physicalRadius = (angularSizeDeg * (PI / 180.0) * zoomR2).toFloat() * visualScale
+                                
+                                // 3. Final radius with a healthy floor
+                                val radius = physicalRadius.coerceIn(baseMinRadius, 300f * zoom)
+                                val glowRadius = radius * (if (isSunOrMoon) 1.5f else 2.5f)
+
+                                // --- RENDERING ---
+
+                                // 1. Draw Glow (Sun gets a warmer glow)
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        0.0f to (if(planet.id == SweConst.SE_SUN) Color(0xFFFFE082) else planetColor).copy(alpha = 0.4f),
+                                        1.0f to Color.Transparent,
+                                        center = Offset(x, y),
+                                        radius = glowRadius
+                                    ),
+                                    radius = glowRadius,
+                                    center = Offset(x, y)
+                                )
+
+                                if (planet.id == SweConst.SE_MOON) {
+                                    // --- MOON PHASE RENDERING ---
+                                    drawCircle(
+                                        color = Color(0xFF151515), 
+                                        radius = radius,
+                                        center = Offset(x, y)
+                                    )
+
+                                    rotate(planet.phaseAngle.toFloat(), pivot = Offset(x, y)) {
+                                        val phase = planet.phase.toFloat() // 0.0 -> 0.5 (Full) -> 1.0
+                                        val moonPath = Path().apply {
+                                            addOval(Rect(x - radius, y - radius, x + radius, y + radius))
+                                        }
+                                        drawContext.canvas.save()
+                                        drawContext.canvas.clipPath(moonPath)
+
+                                        val shadowShift = radius * 2.2f * (0.5f - phase)
+                                        drawCircle(
+                                            color = Color.White,
+                                            radius = radius,
+                                            center = Offset(x - shadowShift, y)
+                                        )
+                                        drawContext.canvas.restore()
+                                    }
+                                } else {
+                                    drawCircle(
+                                        color = planetColor,
+                                        radius = radius,
+                                        center = Offset(x, y)
+                                    )
+                                }
+                                radius
+                            }
+                            
+                            // Labeling logic
+                            val labelName = planet.name.ifEmpty { if(planet.id == 100) "Ketu" else "Rahu" }
                             val labelSize = (32f * sqrt(zoom)).coerceIn(20f, 60f)
-
-                            drawCircle(
-                                color = Color.White.copy(alpha = 0.2f),
-                                radius = glowRadius,
-                                center = Offset(x, y)
-                            )
-                            drawCircle(
-                                color = Color.White,
-                                radius = dotRadius,
-                                center = Offset(x, y)
-                            )
-
+                            val offsetLabel = (15.dp.toPx() * sqrt(zoom)).coerceIn(15f, 60f)
                             planetLabelPaint.textSize = labelSize
-                            drawContext.canvas.nativeCanvas.drawText(planet.name, x, y - glowRadius - 10f, planetLabelPaint)
+                            drawContext.canvas.nativeCanvas.drawText(
+                                labelName,
+                                x, 
+                                y - targetRadius - offsetLabel, 
+                                planetLabelPaint
+                            )
                         }
                     }
                 }

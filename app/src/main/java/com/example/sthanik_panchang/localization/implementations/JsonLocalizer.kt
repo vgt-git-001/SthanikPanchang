@@ -51,20 +51,22 @@ class JsonLocalizer(private val data: LanguageData) : PanchangLocalizer {
     override fun getPraharaName(number: Int): String = data.praharas.getOrElse(number - 1) { "Prahara $number" }
 
     override fun getPlanetName(planetId: Int): String {
-        val key = when (planetId) {
-            SweConst.SE_SUN -> "sun"
-            SweConst.SE_MOON -> "moon"
-            SweConst.SE_MARS -> "mars"
-            SweConst.SE_MERCURY -> "mercury"
-            SweConst.SE_JUPITER -> "jupiter"
-            SweConst.SE_VENUS -> "venus"
-            SweConst.SE_SATURN -> "saturn"
-            SweConst.SE_MEAN_NODE, SweConst.SE_TRUE_NODE -> "rahu"
-            100 -> "ketu" // Custom ID for Ketu as there's no SE_KETU
+        val index = when (planetId) {
+            SweConst.SE_SUN -> 0
+            SweConst.SE_MOON -> 1
+            SweConst.SE_MARS -> 2
+            SweConst.SE_MERCURY -> 3
+            SweConst.SE_JUPITER -> 4
+            SweConst.SE_VENUS -> 5
+            SweConst.SE_SATURN -> 6
+            SweConst.SE_MEAN_NODE, SweConst.SE_TRUE_NODE -> 7
+            100 -> 8 // Ketu
             else -> return "Planet $planetId"
         }
-        return data.planets[key] ?: "Planet $planetId"
+        return data.planets.getOrElse(index) { "Planet $planetId" }
     }
+
+    override fun getVedicStarName(index: Int): String = data.vedicStars.getOrElse(index) { "Star $index" }
 
     override fun formatNumber(number: Any): String {
         val input = number.toString()

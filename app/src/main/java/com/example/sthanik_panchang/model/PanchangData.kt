@@ -238,7 +238,8 @@ enum class PanchangCardId {
     MUHURTA,
     SANDHYA_TIMES,
     WESTERN_CALENDAR,
-    ALERT_HEALTH
+    ALERT_HEALTH,
+    SKY_VIEW
 }
 
 @Serializable
@@ -269,6 +270,7 @@ data class AppPreferences(
         PanchangCardId.KARANA,
         PanchangCardId.PRAHARA,
         PanchangCardId.PLANETS_SUMMARY,
+        PanchangCardId.SKY_VIEW,
         PanchangCardId.ALERT_HEALTH,
         PanchangCardId.MUHURTA,
         PanchangCardId.SANDHYA_TIMES,

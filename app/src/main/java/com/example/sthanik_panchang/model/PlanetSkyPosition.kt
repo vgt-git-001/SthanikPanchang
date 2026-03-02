@@ -10,7 +10,9 @@ data class PlanetSkyPosition(
     val id: Int,
     val name: String,
     val azimuth: Double,   // 0 to 360 (North is 0, East is 90)
-    val elevation: Double  // -90 to 90 (Horizon is 0)
+    val elevation: Double,  // -90 to 90 (Horizon is 0)
+    val phase: Double = 0.5, // 0.0 (New) -> 0.5 (Full) -> 1.0 (New)
+    val phaseAngle: Double = 0.0 // Position angle of the bright limb
 ) : Parcelable
 
 @Serializable
