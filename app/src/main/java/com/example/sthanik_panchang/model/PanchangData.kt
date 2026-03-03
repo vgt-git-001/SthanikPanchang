@@ -194,7 +194,9 @@ data class UiLabels(
     val gregorianDate: String = "Gregorian Date",
     val rashiPravesha: String = "Rashi Pravesha",
     val astronomicalData: String = "Astronomical Data",
-    val planetsSummary: String = "Planet Positions"
+    val planetsSummary: String = "Planet Positions",
+    val zenith: String = "Zenith (Khamadhya)",
+    val nadir: String = "Nadir (Adhaswastik)"
 ) : Parcelable
 
 @Serializable

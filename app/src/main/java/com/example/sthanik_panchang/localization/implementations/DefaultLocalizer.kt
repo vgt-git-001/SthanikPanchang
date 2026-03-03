@@ -36,7 +36,9 @@ open class DefaultLocalizer : PanchangLocalizer {
         vikram = "Vikram",
         samvatsara = "Samvatsara",
         endsAt = "Samapti: %s",
-        adhika = "Adhika"
+        adhika = "Adhika",
+        zenith = "Khamadhya (Zenith)",
+        nadir = "Adhaswastik (Nadir)"
     )
 
     protected val tithis = listOf(

@@ -35,5 +35,7 @@ enum class MarkerType {
     RASHI_LABEL,
     NAKSHATRA_LABEL,
     STAR_CLUSTER,
-    VEDIC_STAR
+    VEDIC_STAR,
+    ZENITH,
+    NADIR
 }

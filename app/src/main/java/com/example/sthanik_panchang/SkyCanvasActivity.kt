@@ -11,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.copy
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -22,6 +23,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -346,45 +348,83 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                         val isEcliptic = marker.type == MarkerType.ECLIPTIC_LINE
                         val isLabel = marker.type == MarkerType.RASHI_LABEL || marker.type == MarkerType.NAKSHATRA_LABEL
                         val isStar = marker.type == MarkerType.STAR_CLUSTER || marker.type == MarkerType.VEDIC_STAR
-                        
-                        // --- OPTIMIZED LINE DRAWING (using Path instead of multiple drawLines) ---
+                        val isFixedPoint = marker.type == MarkerType.ZENITH || marker.type == MarkerType.NADIR
+
                         if (isBoundary || isEcliptic) {
                             val color = when (marker.type) {
                                 MarkerType.RASHI_BOUNDARY -> tertiaryColor.copy(alpha = 0.4f)
-                                MarkerType.ECLIPTIC_LINE -> Color.Cyan.copy(alpha = 0.15f)
+                                MarkerType.ECLIPTIC_LINE -> Color.Cyan.copy(alpha = 0.25f)
                                 else -> outlineVariant.copy(alpha = 0.3f)
                             }
                             val strokeWidth = if (marker.type == MarkerType.RASHI_BOUNDARY) stroke1 else stroke08
-                            
-                            // Reduce steps when zoomed out to save CPU
-                            val steps = if (zoom > 5f) 20 else 10 
-                            
+
+                            // High density for smoothness
+                            val isNearPole = abs(marker.elStart) >65 || abs(marker.elEnd) > 65
+                            val steps = when {
+                                isNearPole && zoom > 10f -> 150
+                                isNearPole -> 100
+                                zoom > 5f -> 80
+                                else -> 60
+                            }
+
                             boundaryPath.reset()
-                            var firstPoint = true
+                            var prevX = 0f
+                            var prevY = 0f
+                            var pointsAdded = 0
 
                             for (i in 0..steps) {
                                 val frac = i.toDouble() / steps
                                 val currentAzStep = marker.azStart + frac * getAngleDiff(marker.azEnd, marker.azStart)
                                 val currentElStep = marker.elStart + frac * (marker.elEnd - marker.elStart)
-                                
+
                                 val dAz = getAngleDiff(currentAzStep, currentAzimuth)
                                 val dEl = currentElStep - currentPitch
 
-                                if (abs(dAz) < 90 && abs(dEl) < 90) {
-                                    val x = center.x + (zoomR2 * fastTanHalf(dAz))
-                                    val y = center.y - (zoomR2 * fastTanHalf(dEl))
-                                    
-                                    if (firstPoint) {
-                                        boundaryPath.moveTo(x, y)
-                                        firstPoint = false
-                                    } else {
-                                        boundaryPath.lineTo(x, y)
+                                if (abs(dAz) < 110 && abs(dEl) < 110) {
+                                    // High-precision math
+                                    val radAz = Math.toRadians(dAz)
+                                    val radEl = Math.toRadians(dEl)
+                                    val x = center.x + (zoomR2 * kotlin.math.tan(radAz / 2.0)).toFloat()
+                                    val y = center.y - (zoomR2 * kotlin.math.tan(radEl / 2.0)).toFloat()
+
+                                    when (pointsAdded) {
+                                        0 -> {
+                                            boundaryPath.moveTo(x, y)
+                                        }
+                                        1 -> {
+                                            // Start the liquid flow with a simple quadratic to the midpoint
+                                            val midX = (prevX + x) / 2f
+                                            val midY = (prevY + y) / 2f
+                                            boundaryPath.quadraticTo(prevX, prevY, midX, midY)
+                                        }
+                                        else -> {
+                                            // --- THE LIQUID CUBIC SPLINE ---
+                                            // Instead of drawing to (x,y), we draw to the MIDPOINT.
+                                            // This forces the curve to be tangent to the segment, creating a "B-Spline".
+                                            val midX = (prevX + x) / 2f
+                                            val midY = (prevY + y) / 2f
+
+                                            // The "Tension" control point is the previous point
+                                            boundaryPath.quadraticTo(prevX, prevY, midX, midY)
+                                        }
                                     }
+                                    prevX = x; prevY = y
+                                    pointsAdded++
                                 } else {
-                                    firstPoint = true // Reset on out-of-bounds to avoid crossing the camera
+                                    pointsAdded = 0
                                 }
                             }
-                            drawPath(path = boundaryPath, color = color, style = Stroke(width = strokeWidth))
+
+                            // Close the final segment
+                            if (pointsAdded > 0) boundaryPath.lineTo(prevX, prevY)
+
+                            drawPath(
+                                path = boundaryPath,
+                                color = color,
+                                style = Stroke(
+                                    width = strokeWidth
+                                )
+                            )
                         }
 
                         // --- OPTIMIZED LABELS WITH SPACING ---
@@ -397,7 +437,7 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                             }
                             
                             val dEl = marker.elStart - currentPitch
-                            if (abs(dAzStart) < 60 && abs(dEl) < 60) {
+                            if (abs(dAzStart) < 100 && abs(dEl) < 100) {
                                 val xLabel = center.x + (zoomR2 * fastTanHalf(dAzStart))
                                 val yLabel = center.y - (zoomR2 * fastTanHalf(dEl)) + verticalOffset
 
@@ -413,7 +453,7 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                         // --- STAR FIELD (Using DrawScope circles) ---
                         if (isStar) {
                             val dEl = marker.elStart - currentPitch
-                            if (abs(dAzStart) < 90 && abs(dEl) < 90) {
+                            if (abs(dAzStart) < 100 && abs(dEl) < 100) {
                                 val x = center.x + (zoomR2 * fastTanHalf(dAzStart))
                                 val y = center.y - (zoomR2 * fastTanHalf(dEl))
 
@@ -460,6 +500,30 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                                 }
                             }
                         }
+
+                        // --- ZENITH & NADIR (Cross Marks) ---
+                        if (isFixedPoint) {
+                            val dEl = marker.elStart - currentPitch
+                            if (abs(dAzStart) < 100 && abs(dEl) < 100) {
+                                val x = center.x + (zoomR2 * fastTanHalf(dAzStart))
+                                val y = center.y - (zoomR2 * fastTanHalf(dEl))
+
+                                if (x in -100f..size.width + 100f && y in -100f..size.height + 100f) {
+                                    val crossSize = 15f * sqrt(zoom).coerceAtMost(2f)
+                                    val crossColor = if (marker.type == MarkerType.ZENITH) Color.White else Color.Gray.copy(alpha = 0.6f)
+                                    
+                                    // Draw Cross (X)
+                                    drawLine(crossColor, Offset(x - crossSize, y - crossSize), Offset(x + crossSize, y + crossSize), 2f)
+                                    drawLine(crossColor, Offset(x + crossSize, y - crossSize), Offset(x - crossSize, y + crossSize), 2f)
+
+                                    // Label
+                                    nakshatraLabelPaint.textSize = (24f * sqrt(zoom)).coerceIn(20f, 36f)
+                                    nakshatraLabelPaint.color = crossColor.toArgb()
+                                    nakshatraLabelPaint.textAlign = android.graphics.Paint.Align.CENTER
+                                    drawContext.canvas.nativeCanvas.drawText(marker.name, x, y + crossSize + 30f, nakshatraLabelPaint)
+                                }
+                            }
+                        }
                     }
 
                     // 4. Planets
@@ -468,7 +532,7 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                         val dEl = planet.elevation - currentPitch
                         
                         // Generous culling: allow objects slightly "behind" the 180-deg field of view
-                        if (abs(dAz) > 95 || abs(dEl) > 95) return@forEach
+                        if (abs(dAz) > 100 || abs(dEl) > 100) return@forEach
 
                         val x = center.x + (zoomR2 * fastTanHalf(dAz))
                         val y = center.y - (zoomR2 * fastTanHalf(dEl))

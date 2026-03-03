@@ -784,6 +784,10 @@ class PanchangCalculator(private val swe: SwissEph) {
             markers.add(SkyMarker("", azS, elS, (xout[0] + 180.0) % 360.0, xout[1], MarkerType.ECLIPTIC_LINE))
         }
 
+        // 8. Zenith and Nadir
+        markers.add(SkyMarker(localizer.labels.zenith, 0.0, 90.0, 0.0, 90.0, MarkerType.ZENITH))
+        markers.add(SkyMarker(localizer.labels.nadir, 0.0, -90.0, 0.0, -90.0, MarkerType.NADIR))
+
         return markers
     }
 
