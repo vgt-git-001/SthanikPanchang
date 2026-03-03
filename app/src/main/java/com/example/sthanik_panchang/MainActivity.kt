@@ -450,6 +450,7 @@ fun SkyViewCard(panchang: SthanikPanchang, modifier: Modifier = Modifier) {
             val intent = Intent(context, SkyCanvasActivity::class.java).apply {
                 putParcelableArrayListExtra("PLANET_SKY_POSITIONS", ArrayList(panchang.planetSkyPositions))
                 putParcelableArrayListExtra("SKY_MARKERS", ArrayList(panchang.skyMarkers))
+                putStringArrayListExtra("CARDINAL_POINTS", ArrayList(panchang.cardinalPoints))
             }
             context.startActivity(intent)
         },

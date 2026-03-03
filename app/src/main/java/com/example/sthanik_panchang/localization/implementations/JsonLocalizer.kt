@@ -68,6 +68,22 @@ class JsonLocalizer(private val data: LanguageData) : PanchangLocalizer {
 
     override fun getVedicStarName(index: Int): String = data.vedicStars.getOrElse(index) { "Star $index" }
 
+    override fun getCardinalName(index: Int): String {
+        return data.cardinalPoints.getOrElse(index) {
+            when (index) {
+                0 -> "N"
+                1 -> "NE"
+                2 -> "E"
+                3 -> "SE"
+                4 -> "S"
+                5 -> "SW"
+                6 -> "W"
+                7 -> "NW"
+                else -> ""
+            }
+        }
+    }
+
     override fun formatNumber(number: Any): String {
         val input = number.toString()
         val localizedDigits = data.digits ?: return input

@@ -44,5 +44,6 @@ data class LanguageData(
     val pakshaNames: Map<String, String>,
     val planets: List<String> = emptyList(),
     val vedicStars: List<String> = emptyList(),
+    val cardinalPoints: List<String> = emptyList(),
     val digits: String? = null
 )

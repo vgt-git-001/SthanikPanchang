@@ -32,6 +32,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
 import com.example.sthanik_panchang.model.MarkerType
 import com.example.sthanik_panchang.model.PlanetSkyPosition
@@ -79,6 +80,8 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
             intent.getParcelableArrayListExtra<SkyMarker>("SKY_MARKERS")
         } ?: emptyList()
 
+        val cardinalPoints = intent.getStringArrayListExtra("CARDINAL_POINTS") ?: emptyList<String>()
+
         setContent {
             SthanikPanchangTheme {
                 val matrix by _rotationMatrix
@@ -90,7 +93,7 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                     label = "zoom"
                 )
 
-                SkyView(planetPositions, skyMarkers, matrix, animatedZoom) { newZoom ->
+                SkyView(planetPositions, skyMarkers, cardinalPoints, matrix, animatedZoom) { newZoom ->
                     zoomFactor.floatValue = newZoom
                 }
             }
@@ -153,7 +156,7 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
-    fun SkyView(planets: List<PlanetSkyPosition>, markers: List<SkyMarker>, matrix: FloatArray, zoom: Float, onZoomChange: (Float) -> Unit) {
+    fun SkyView(planets: List<PlanetSkyPosition>, markers: List<SkyMarker>, cardinalNames: List<String>, matrix: FloatArray, zoom: Float, onZoomChange: (Float) -> Unit) {
         val orientation = remember(matrix) {
             val o = FloatArray(3)
             SensorManager.getOrientation(matrix, o)
@@ -180,6 +183,7 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
             else stars.map { Offset(it.x * canvasSize.width, it.y * canvasSize.height) }
         }
 
+        val density = LocalDensity.current
         val secondaryColor = MaterialTheme.colorScheme.secondary.toArgb()
         val tertiaryColor = MaterialTheme.colorScheme.tertiary
         val tertiaryColorArgb = tertiaryColor.toArgb()
@@ -187,13 +191,13 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
         val outlineVariantArgb = outlineVariant.toArgb()
 
         // Pre-create Paint objects outside DrawScope to avoid allocation during draw
-        val cardinalPaint = remember(zoom, secondaryColor) {
+        val cardinalPaint = remember(density, secondaryColor) {
             android.graphics.Paint().apply {
                 color = secondaryColor
-                textSize = (45f / sqrt(zoom)).coerceAtLeast(20f)
+                textSize = with(density) { 20.sp.toPx() } // Fixed size
                 isFakeBoldText = true
                 textAlign = android.graphics.Paint.Align.CENTER
-                isAntiAlias = false // Faster rendering
+                isAntiAlias = true
             }
         }
         
@@ -223,7 +227,13 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
             }
         }
 
-        val directions = remember { listOf(0.0 to "N", 90.0 to "E", 180.0 to "S", 270.0 to "W") }
+        // Cardinal directions: N, NE, E, SE, S, SW, W, NW
+        val directions = remember(cardinalNames) {
+            val fallbacks = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+            List(8) { i ->
+                (i * 45.0) to (cardinalNames.getOrElse(i) { fallbacks[i] })
+            }
+        }
 
         // Outside the Canvas, remember these to avoid re-allocation
         val boundaryPath = remember { Path() }
@@ -408,14 +418,13 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                                 val y = center.y - (zoomR2 * fastTanHalf(dEl))
 
                                 if (x in -50f..size.width + 50f && y in -50f..size.height + 50f) {
-                                    val isMajorStar =
-                                        marker.name.contains("Dhruva") || marker.name.contains("Mrigavyadha")
+                                    // Identify Major Stars by ID instead of hardcoded strings
+                                    // 0: Dhruva, 2: Mrigavyadha
+                                    val isMajorStar = marker.type == MarkerType.VEDIC_STAR && (marker.id == 0 || marker.id == 2)
+                                    val isSirius = marker.type == MarkerType.VEDIC_STAR && marker.id == 2
 
                                     // 1. Draw Star Glow/Point
-                                    val glowSize =
-                                        (if (marker.name.contains("Mrigavyadha")) 30f else 20f) * zoom.coerceAtMost(
-                                            2f
-                                        )
+                                    val glowSize = (if (isSirius) 30f else 20f) * zoom.coerceAtMost(2f)
                                     drawCircle(
                                         brush = Brush.radialGradient(
                                             0f to Color.White.copy(alpha = 0.4f),
@@ -429,9 +438,7 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
 
                                     drawCircle(
                                         color = Color.White.copy(alpha = 0.9f),
-                                        radius = (if (isMajorStar) 3.5f else 2f) * sqrt(zoom).coerceAtMost(
-                                            2f
-                                        ),
+                                        radius = (if (isMajorStar) 3.5f else 2f) * sqrt(zoom).coerceAtMost(2f),
                                         center = Offset(x, y)
                                     )
 
@@ -502,7 +509,7 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                                 val planetColor = when(planet.id) {
                                     SweConst.SE_SUN -> Color(0xFFFFD700)
                                     SweConst.SE_MOON -> Color.White
-                                    SweConst.SE_MARS -> Color(0xFFFAB29B)
+                                    SweConst.SE_MARS -> Color(0xFFEAA590)
                                     SweConst.SE_JUPITER -> Color(0xFFFFE0B2)
                                     SweConst.SE_SATURN -> Color(0xFFFDE3A7)
                                     SweConst.SE_VENUS -> Color(0xFFFFFDE7)
@@ -567,8 +574,8 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                                 radius
                             }
                             
-                            // Labeling logic
-                            val labelName = planet.name.ifEmpty { if(planet.id == 100) "Ketu" else "Rahu" }
+                            // Labeling logic - planet.name is already localized by the calculator
+                            val labelName = planet.name
                             val labelSize = (32f * sqrt(zoom)).coerceIn(20f, 60f)
                             val offsetLabel = (15.dp.toPx() * sqrt(zoom)).coerceIn(15f, 60f)
                             planetLabelPaint.textSize = labelSize

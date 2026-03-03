@@ -23,7 +23,8 @@ data class SkyMarker(
     val elStart: Double,
     val azEnd: Double,
     val elEnd: Double,
-    val type: MarkerType
+    val type: MarkerType,
+    val id: Int = -1
 ) : Parcelable
 
 @Serializable

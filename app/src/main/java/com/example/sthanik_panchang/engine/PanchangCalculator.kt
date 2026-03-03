@@ -27,6 +27,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlin.math.PI
+import kotlin.math.abs
 
 class PanchangCalculator(private val swe: SwissEph) {
 
@@ -61,7 +63,7 @@ class PanchangCalculator(private val swe: SwissEph) {
         Triple("Revati", 359.0, -1.0)      // Zeta Piscium
     )
 
-    // Vedic Stars (Approximate J2000 Coordinates: Name, RA in hours, Dec in degrees)
+    // Vedic Stars (Approximate J2000 Coordinates: RA in hours, Dec in degrees)
     private val vedicStars = listOf(
         Triple("Dhruva (Polaris)", 2.52, 89.26),
         Triple("Agastya (Canopus)", 6.39, -52.70),
@@ -258,6 +260,7 @@ class PanchangCalculator(private val swe: SwissEph) {
             sunrisePlanetPositions = sunrisePlanetPositions,
             planetSkyPositions = planetSkyPositions,
             skyMarkers = skyMarkers,
+            cardinalPoints = (0..7).map { localizer.getCardinalName(it) },
             labels = localizer.labels,
             isCalculated = true
         )
@@ -746,26 +749,29 @@ class PanchangCalculator(private val swe: SwissEph) {
         }
 
         // 5. Nakshatra Star Clusters (Yogataras)
-        nakshatraStars.forEach { starData ->
-            val lon = starData.second; val lat = starData.third; val name = starData.first
-            if (name == "Krittika") {
+        nakshatraStars.forEachIndexed { index, starData ->
+            val lon = starData.second; val lat = starData.third
+            val localizedName = localizer.getNakshatraName(index + 1)
+            
+            if (index == 2) { // Krittika (Pleiades) - Multiple stars
                 listOf(0.0 to 0.0, 0.2 to 0.1, -0.2 to 0.2, 0.1 to -0.2, -0.1 to -0.1, 0.3 to -0.1).forEach { (dLon, dLat) ->
                     xin[0] = lon + dLon; xin[1] = lat + dLat; xin[2] = 1.0
                     swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
-                    markers.add(SkyMarker(if (dLon == 0.0) name else "", (xout[0] + 180.0) % 360.0, xout[1], 0.0, 0.0, MarkerType.STAR_CLUSTER))
+                    markers.add(SkyMarker(if (dLon == 0.0) localizedName else "", (xout[0] + 180.0) % 360.0, xout[1], 0.0, 0.0, MarkerType.STAR_CLUSTER, id = index + 1))
                 }
             } else {
                 xin[0] = lon; xin[1] = lat; xin[2] = 1.0
                 swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
-                markers.add(SkyMarker(name, (xout[0] + 180.0) % 360.0, xout[1], 0.0, 0.0, MarkerType.STAR_CLUSTER))
+                markers.add(SkyMarker(localizedName, (xout[0] + 180.0) % 360.0, xout[1], 0.0, 0.0, MarkerType.STAR_CLUSTER, id = index + 1))
             }
         }
 
         // 6. Distinctive Vedic Stars (RA/Dec)
-        vedicStars.forEach { star ->
+        vedicStars.forEachIndexed { index, star ->
             xin[0] = star.second * 15.0; xin[1] = star.third; xin[2] = 1.0
             swe.swe_azalt(jd, SweConst.SE_EQU2HOR, observer, 0.0, 0.0, xin, xout)
-            markers.add(SkyMarker(star.first, (xout[0] + 180.0) % 360.0, xout[1], 0.0, 0.0, MarkerType.VEDIC_STAR))
+            val localizedName = localizer.getVedicStarName(index)
+            markers.add(SkyMarker(localizedName, (xout[0] + 180.0) % 360.0, xout[1], 0.0, 0.0, MarkerType.VEDIC_STAR, id = index))
         }
 
         // 7. Ecliptic Line

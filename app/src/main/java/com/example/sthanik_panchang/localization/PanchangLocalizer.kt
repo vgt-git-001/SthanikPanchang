@@ -19,6 +19,7 @@ interface PanchangLocalizer {
     fun getPraharaName(number: Int): String
     fun getPlanetName(planetId: Int): String
     fun getVedicStarName(index: Int): String
+    fun getCardinalName(index: Int): String
     fun formatNumber(number: Any): String
     fun formatTime(hour: Int, minute: Int): String
     fun formatDate(day: Int, month: Int, year: Int): String
