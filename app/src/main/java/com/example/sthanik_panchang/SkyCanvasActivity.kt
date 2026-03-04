@@ -110,7 +110,6 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
     }
 
     private fun registerSensors() {
-        // Using SENSOR_DELAY_UI (approx 60ms) instead of SENSOR_DELAY_GAME (20ms) to save battery
         rotationSensor?.let {
             sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_UI)
         } ?: run {
@@ -125,7 +124,7 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
 
     override fun onSensorChanged(event: SensorEvent?) {
         val now = System.currentTimeMillis()
-        if (now - lastUpdate < 33) return // Cap at ~30fps to save battery and CPU
+        if (now - lastUpdate < 33) return 
 
         val m = FloatArray(9)
         var success = false
@@ -268,10 +267,17 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                     val horizonPath = Path()
                     var started = false
                     for (step in 0..72) {
-                        val p = projectStereographicOptimized(step * 5.0, 0.0, sA, cA, sP, cP, center, zoom, size.width)
+                        val az = step * 5.0
+                        val p = projectStereographicOptimized(az, 0.0, sA, cA, sP, cP, center, zoom, size.width)
                         if (p != null) {
-                            if (!started) { horizonPath.moveTo(p.x, p.y); started = true }
-                            else horizonPath.lineTo(p.x, p.y)
+                            if (!started) {
+                                horizonPath.moveTo(p.x, p.y)
+                                started = true
+                            } else {
+                                horizonPath.lineTo(p.x, p.y)
+                            }
+                        } else {
+                            started = false 
                         }
                     }
 
@@ -284,11 +290,16 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                             val az = (step / 120.0) * 360.0
                             val p = projectStereographicOptimized(az, alt, sA, cA, sP, cP, center, zoom, size.width)
                             if (p != null) {
-                                if (!startedGrid) { path.moveTo(p.x, p.y); startedGrid = true }
-                                else path.lineTo(p.x, p.y)
+                                if (!startedGrid) {
+                                    path.moveTo(p.x, p.y)
+                                    startedGrid = true
+                                } else {
+                                    path.lineTo(p.x, p.y)
+                                }
+                            } else {
+                                startedGrid = false
                             }
                         }
-                        if (startedGrid) path.close()
                     }
 
                     val markerPaths = mutableMapOf<Int, Path>()
@@ -297,6 +308,7 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                             val path = Path()
                             val steps = 20
                             var pointsAdded = 0
+                            var lastPWasNull = true
                             var prevX = 0f; var prevY = 0f
                             for (i in 0..steps) {
                                 val frac = i.toDouble() / steps
@@ -304,27 +316,38 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                                 val curEl = marker.elStart + frac * (marker.elEnd - marker.elStart)
                                 val p = projectStereographicOptimized(curAz, curEl, sA, cA, sP, cP, center, zoom, size.width)
                                 if (p != null) {
-                                    if (pointsAdded == 0) path.moveTo(p.x, p.y)
-                                    else path.quadraticTo(prevX, prevY, (prevX + p.x) / 2f, (prevY + p.y) / 2f)
+                                    if (lastPWasNull) {
+                                        path.moveTo(p.x, p.y)
+                                        lastPWasNull = false
+                                    } else {
+                                        path.quadraticTo(prevX, prevY, (prevX + p.x) / 2f, (prevY + p.y) / 2f)
+                                    }
                                     prevX = p.x; prevY = p.y; pointsAdded++
+                                } else {
+                                    lastPWasNull = true
                                 }
                             }
-                            if (pointsAdded > 1) { path.lineTo(prevX, prevY); markerPaths[index] = path }
+                            if (pointsAdded > 1) {
+                                if (!lastPWasNull) path.lineTo(prevX, prevY)
+                                markerPaths[index] = path
+                            }
                         }
                     }
 
                     onDrawWithContent {
-                        drawRect(Color(0xFF00050A)) // Universal background
+                        drawRect(Color(0xFF00050A))
                         rotate(degrees = -currentRoll, pivot = center) {
                             if (!horizonPath.isEmpty) {
                                 drawPath(horizonPath, Color.Cyan.copy(alpha = 0.2f), style = Stroke(width = 4f))
                             }
+                            horizonGridPaths.forEach { drawPath(it, Color.White.copy(alpha = 0.05f), style = Stroke(0.5.dp.toPx())) }
                         }
+                        
                         if (starPoints.isNotEmpty()) {
                             drawPoints(starPoints, PointMode.Points, Color.White.copy(alpha = 0.3f), 2f)
                         }
+                        
                         rotate(degrees = -currentRoll, pivot = center) {
-                            horizonGridPaths.forEach { drawPath(it, Color.White.copy(alpha = 0.05f), style = Stroke(0.5.dp.toPx())) }
                             markers.forEachIndexed { index, marker ->
                                 val p = projectStereographicOptimized(marker.azStart, marker.elStart, sA, cA, sP, cP, center, zoom, size.width)
                                 markerPaths[index]?.let { path ->
