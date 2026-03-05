@@ -25,59 +25,128 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import kotlin.math.floor
-import kotlin.math.roundToInt
-import kotlin.math.PI
-import kotlin.math.abs
+import kotlin.math.*
 
 class PanchangCalculator(private val swe: SwissEph) {
 
-    // Yogatara (Primary Stars) for the 27 Nakshatras (Approximate Ecliptic coordinates)
-    private val nakshatraStars = listOf(
-        Triple("Ashwini", 13.0, 8.0),      // Hamal
-        Triple("Bharani", 27.0, 10.0),     // 41 Arietis
-        Triple("Krittika", 37.0, 4.0),     // Alcyone (Pleiades)
-        Triple("Rohini", 45.0, -5.0),      // Aldebaran
-        Triple("Mrigashira", 59.0, -13.0),  // Meissa
-        Triple("Ardra", 64.0, -16.0),      // Betelgeuse (approx lon relative to ecliptic)
-        Triple("Punarvasu", 83.0, 0.0),    // Pollux
-        Triple("Pushya", 98.0, 0.0),       // Delta Cancri
-        Triple("Ashlesha", 112.0, -11.0),  // Alpha Hydrae
-        Triple("Magha", 120.0, 0.0),       // Regulus
-        Triple("Purva Phalguni", 133.0, 12.0), // Zosma
-        Triple("Uttara Phalguni", 141.0, 1.0), // Denebola
-        Triple("Hasta", 160.0, -12.0),     // Algorab
-        Triple("Chitra", 180.0, -2.0),     // Spica
-        Triple("Swati", 184.0, 31.0),      // Arcturus
-        Triple("Vishakha", 202.0, 0.0),    // Alpha Librae
-        Triple("Anuradha", 217.0, -1.0),   // Delta Scorpii
-        Triple("Jyeshtha", 225.0, -4.0),   // Antares
-        Triple("Mula", 244.0, -14.0),      // Shaula
-        Triple("Purva Ashadha", 254.0, -6.0), // Kaus Australis
-        Triple("Uttara Ashadha", 262.0, -2.0), // Nunki
-        Triple("Shravana", 281.0, 29.0),   // Altair
-        Triple("Dhanishta", 296.0, 32.0),  // Alpha Delphini
-        Triple("Shatabhisha", 311.0, 0.0), // Sadachbia
-        Triple("Purva Bhadrapada", 323.0, 19.0), // Markab
-        Triple("Uttara Bhadrapada", 339.0, 19.0), // Alpheratz
-        Triple("Revati", 359.0, -1.0)      // Zeta Piscium
+    // Mapping of Star Names used in Figures to RA (hours) and Dec (degrees)
+    private val starCatalog = mapOf(
+        "Ashwini" to (2.12 to 23.46),
+        "Bharani" to (2.83 to 27.26),
+        "Krittika" to (3.79 to 24.1),
+        "Rohini" to (4.59 to 16.51),
+        "Mrigashira" to (5.58 to 9.93),
+        "Ardra" to (5.92 to 7.41),
+        "Punarvasu" to (7.75 to 28.03),
+        "Pushya" to (8.75 to 18.15),
+        "Ashlesha" to (9.46 to -8.66),
+        "Magha" to (10.14 to 11.97),
+        "Purva Phalguni" to (11.23 to 20.52),
+        "Uttara Phalguni" to (11.82 to 14.57),
+        "Hasta" to (12.57 to -23.38),
+        "Chitra" to (13.42 to -11.16),
+        "Swati" to (14.26 to 19.18),
+        "Vishakha" to (14.85 to -16.04),
+        "Anuradha" to (16.0 to -22.62),
+        "Jyeshtha" to (16.49 to -26.43),
+        "Mula" to (17.56 to -37.1),
+        "Purva Ashadha" to (18.4 to -34.38),
+        "Uttara Ashadha" to (18.92 to -26.3),
+        "Shravana" to (19.85 to 8.87),
+        "Dhanishta" to (20.62 to 14.6),
+        "Shatabhisha" to (22.36 to -1.38),
+        "Purva Bhadrapada" to (23.08 to 15.2),
+        "Uttara Bhadrapada" to (0.22 to 15.18),
+        "Revati" to (1.23 to 7.58),
+
+        // Figure Stars (Updated per audit)
+        "Polaris" to (2.53 to 89.26),
+        "Yildun" to (17.53 to 86.60),
+        "EpsilonUMi" to (15.75 to 77.79),
+        "ZetaUMi" to (15.73 to 74.15),
+        "Kochab" to (14.84 to 74.15),
+        "Pherkad" to (15.34 to 71.83),
+        "Deneb" to (20.69 to 45.28),
+        "Sadr" to (20.37 to 40.26),
+        "Albireo" to (19.51 to 27.96),
+        "DeltaCyg" to (19.75 to 45.13),
+        "EpsilonCyg" to (20.77 to 33.97),
+        "Altair" to (19.85 to 8.87),
+        "Tarazed" to (19.10 to 13.86),
+        "Alshain" to (19.92 to 6.40),
+        "Bellatrix" to (5.42 to 6.35),
+        "Alnitak" to (5.68 to -1.20),
+        "Alnilam" to (5.60 to -1.20),
+        "Mintaka" to (5.53 to -0.30),
+        "Rigel" to (5.24 to -8.20),
+        "Saiph" to (5.79 to -9.67),
+        "Meissa" to (5.58 to 9.93),
+        "Acrux" to (12.44 to -63.10),
+        "Gacrux" to (12.52 to -57.11),
+        "Mimosa" to (12.79 to -60.37),
+        "DeltaCru" to (12.25 to -58.74),
+        "Dubhe" to (11.06 to 61.75),
+        "Merak" to (11.03 to 56.38),
+        "Phecda" to (11.89 to 53.69),
+        "Megrez" to (12.25 to 57.03),
+        "Alioth" to (12.90 to 55.96),
+        "Mizar" to (13.39 to 54.92),
+        "Alkaid" to (13.79 to 49.31),
+
+        // Other Single Stars
+        "Vega" to (18.61 to 38.78),
+        "Canopus" to (6.39 to -52.70),
+        "Sirius" to (6.75 to -16.71),
+        "Capella" to (5.27 to 46.00),
+        "Procyon" to (7.66 to 5.22),
+        "Algol" to (3.14 to 40.96),
+        "Alcor" to (13.42 to 54.98),
+        "Vishnupada" to (17.75 to -29.0)
     )
 
-    // Vedic Stars (Approximate J2000 Coordinates: RA in hours, Dec in degrees)
-    private val vedicStars = listOf(
-        Triple("Dhruva (Polaris)", 2.52, 89.26),
-        Triple("Agastya (Canopus)", 6.39, -52.70),
-        Triple("Mrigavyadha (Sirius)", 6.75, -16.71),
-        Triple("Abhijit (Vega)", 18.61, 38.78),
-        // Saptarishi Stars (Big Dipper)
-        Triple("Kratu (Dubhe)", 11.06, 61.75),
-        Triple("Pulaha (Merak)", 11.03, 56.38),
-        Triple("Pulastya (Phecda)", 11.89, 53.69),
-        Triple("Atri (Megrez)", 12.25, 57.03),
-        Triple("Angiras (Alioth)", 12.90, 55.96),
-        Triple("Vasistha (Mizar)", 13.39, 54.92),
-        Triple("Marichi (Alkaid)", 13.79, 49.31),
-        Triple("Arundhati (Alcor)", 13.42, 54.98)
+    private val nakshatraStarIds = listOf(
+        "Ashwini", "Bharani", "Krittika", "Rohini", "Mrigashira", "Ardra", "Punarvasu", "Pushya", "Ashlesha",
+        "Magha", "Purva Phalguni", "Uttara Phalguni", "Hasta", "Chitra", "Swati", "Vishakha", "Anuradha", "Jyeshtha",
+        "Mula", "Purva Ashadha", "Uttara Ashadha", "Shravana", "Dhanishta", "Shatabhisha", "Purva Bhadrapada", "Uttara Bhadrapada", "Revati"
+    )
+
+    private val singleVedicStarIds = listOf(
+        "Polaris", "Canopus", "Sirius", "Vega", "Dubhe", "Merak", "Phecda", "Megrez", "Alioth", "Mizar", "Alkaid", "Alcor", "Capella", "Sarama", "Mayavati"
+    )
+
+    private data class VedicFigure(val nameIndex: Int, val lines: List<Pair<String, String>>)
+
+    private val vedicFigures = listOf(
+        // Sisumara (Ursa Minor + tail) - Index 15
+        VedicFigure(15, listOf(
+            "Polaris" to "Yildun", "Yildun" to "EpsilonUMi", 
+            "EpsilonUMi" to "ZetaUMi", "ZetaUMi" to "Kochab", 
+            "Kochab" to "Pherkad", "Pherkad" to "ZetaUMi"
+        )),
+        // Hamsa (Swan/Cygnus) - Index 16
+        VedicFigure(16, listOf(
+            "Deneb" to "Sadr", "Sadr" to "Albireo", 
+            "Sadr" to "DeltaCyg", "Sadr" to "EpsilonCyg"
+        )),
+        // Garuda (Eagle/Aquila) - Index 17
+        VedicFigure(17, listOf(
+            "Altair" to "Tarazed", "Altair" to "Alshain"
+        )),
+        // Prajapati (Orion) - Index 18
+        VedicFigure(18, listOf(
+            "Ardra" to "Bellatrix", "Bellatrix" to "Mintaka",
+            "Mintaka" to "Rigel", "Rigel" to "Saiph", "Saiph" to "Ardra",
+            "Mintaka" to "Alnilam", "Alnilam" to "Alnitak"
+        )),
+        // Trishanku (Crux) - Index 19
+        VedicFigure(19, listOf(
+            "Acrux" to "Gacrux", "Mimosa" to "DeltaCru"
+        )),
+        // Saptarsi (Big Dipper) - Index 22
+        VedicFigure(22, listOf(
+            "Dubhe" to "Merak", "Merak" to "Phecda", "Phecda" to "Megrez",
+            "Megrez" to "Alioth", "Alioth" to "Mizar", "Mizar" to "Alkaid"
+        ))
     )
 
     fun calculate(timestamp: Long, location: LocationData, prefs: AppPreferences, localizer: PanchangLocalizer): SthanikPanchang {
@@ -176,8 +245,8 @@ class PanchangCalculator(private val swe: SwissEph) {
         swe.swe_calc_ut(jd, SweConst.SE_MOON, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, moonPos, StringBuffer(256))
 
         val monthInfo = calculateLunarMonthWithAdhika(jd, prefs.lunarMonthSystem, localizer)
-        val ritu = calculateRitu(sunPos[0], localizer)
-        val ayana = calculateAyana(sunPos[0], localizer)
+        val ritu = calculateRitu(sunLong = sunPos[0], localizer = localizer)
+        val ayana = calculateAyana(sunLong = sunPos[0], localizer = localizer)
 
         val currentAmantaMonth = calculateLunarMonthWithAdhika(jd, LunarMonthSystem.AMANTA, localizer)
         val monthNum = currentAmantaMonth.number
@@ -272,8 +341,6 @@ class PanchangCalculator(private val swe: SwissEph) {
         val minutes = totalMinutes % 60
         return "%02d:%02d".format(hours, minutes)
     }
-
-    private data class MonthInfo(val name: String, val number: Int, val isAdhika: Boolean)
 
     private fun calculateLunarMonthWithAdhika(jd: Double, system: LunarMonthSystem, localizer: PanchangLocalizer): MonthInfo {
         val prevNM = findNewMoon(jd, -1)
@@ -694,15 +761,19 @@ class PanchangCalculator(private val swe: SwissEph) {
         }
     }
 
-    private fun calculateSkyMarkers(jd: Double, loc: LocationData, localizer: PanchangLocalizer): List<SkyMarker> {
+    private fun calculateSkyMarkers(jd: Double, location: LocationData, localizer: PanchangLocalizer): List<SkyMarker> {
         val markers = mutableListOf<SkyMarker>()
         val xin = DoubleArray(3)
         val xout = DoubleArray(3)
-        val observer = doubleArrayOf(loc.longitude, loc.latitude, loc.altitude)
+        val observer = doubleArrayOf(location.longitude, location.latitude, location.altitude)
+        val serr = StringBuffer(256)
 
-        // 1. Rashi Boundaries (Dividers)
+        // Calculate current Ayanamsha to shift Nirayana boundaries to Sayana for projection
+        val ayanamsa = swe.swe_get_ayanamsa_ut(jd)
+
+        // 1. Rashi Boundaries (Dividers) - Adjusted for Ayanamsha
         for (i in 0 until 12) {
-            val lon = i * 30.0
+            val lon = (i * 30.0 + ayanamsa) % 360.0
             var prevAz = 0.0; var prevEl = 0.0; var hasPrev = false
             for (lat in -89..89 step 5) {
                 xin[0] = lon; xin[1] = lat.toDouble(); xin[2] = 1.0
@@ -715,18 +786,18 @@ class PanchangCalculator(private val swe: SwissEph) {
             }
         }
 
-        // 2. Rashi Labels
+        // 2. Rashi Labels - Adjusted for Ayanamsha
         for (i in 0 until 12) {
-            val midLon = i * 30.0 + 15.0
+            val midLon = ((i * 30.0 + 15.0) + ayanamsa) % 360.0
             xin[0] = midLon; xin[1] = 2.5; xin[2] = 1.0
             swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
             val az = (xout[0] + 180.0) % 360.0; val el = xout[1]
             markers.add(SkyMarker(localizer.getRashiName(i + 1), az, el, az, el, MarkerType.RASHI_LABEL))
         }
 
-        // 3. Nakshatra Dividers
+        // 3. Nakshatra Dividers - Adjusted for Ayanamsha
         for (i in 0 until 27) {
-            val lon = i * (360.0 / 27.0)
+            val lon = (i * (360.0 / 27.0) + ayanamsa) % 360.0
             var prevAz = 0.0; var prevEl = 0.0; var hasPrev = false
             for (lat in -81..81 step 9) {
                 xin[0] = lon; xin[1] = lat.toDouble(); xin[2] = 1.0
@@ -739,9 +810,9 @@ class PanchangCalculator(private val swe: SwissEph) {
             }
         }
 
-        // 4. Nakshatra Labels
+        // 4. Nakshatra Labels - Adjusted for Ayanamsha
         for (i in 0 until 27) {
-            val midLon = (i + 0.5) * (360.0 / 27.0)
+            val midLon = (((i + 0.5) * (360.0 / 27.0)) + ayanamsa) % 360.0
             xin[0] = midLon; xin[1] = 1.5; xin[2] = 1.0
             swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
             val az = (xout[0] + 180.0) % 360.0; val el = xout[1]
@@ -749,32 +820,120 @@ class PanchangCalculator(private val swe: SwissEph) {
         }
 
         // 5. Nakshatra Star Clusters (Yogataras)
-        nakshatraStars.forEachIndexed { index, starData ->
-            val lon = starData.second; val lat = starData.third
+        nakshatraStarIds.forEachIndexed { index, starId ->
+            val star = starCatalog[starId] ?: return@forEachIndexed
             val localizedName = localizer.getNakshatraName(index + 1)
-            
-            if (index == 2) { // Krittika (Pleiades) - Multiple stars
-                listOf(0.0 to 0.0, 0.2 to 0.1, -0.2 to 0.2, 0.1 to -0.2, -0.1 to -0.1, 0.3 to -0.1).forEach { (dLon, dLat) ->
-                    xin[0] = lon + dLon; xin[1] = lat + dLat; xin[2] = 1.0
-                    swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
-                    markers.add(SkyMarker(if (dLon == 0.0) localizedName else "", (xout[0] + 180.0) % 360.0, xout[1], 0.0, 0.0, MarkerType.STAR_CLUSTER, id = index + 1))
+
+            if (starId == "Krittika") {
+                // Pleiades shape using relative offsets (degrees)
+                // RA offset must be divided by 15 to convert degrees to hours
+                val offsets = listOf(
+                    0.0 to 0.0,      // Alcyone (Anchor/Label)
+                    -0.10 to 0.05,   // Maia
+                    0.12 to 0.04,    // Electra
+                    -0.18 to 0.12,   // Taygeta
+                    0.05 to -0.10,   // Merope
+                    -0.08 to -0.05,  // Celaeno
+                    0.15 to -0.02    // Sterope
+                )
+
+                offsets.forEachIndexed { i, (dRaDeg, dDec) ->
+                    val azEl = raDecToAzEl(
+                        star.first + (dRaDeg / 15.0),
+                        star.second + dDec,
+                        jd,
+                        location
+                    )
+
+                    markers.add(SkyMarker(
+                        // Only label the first star (Alcyone) to avoid text clutter
+                        name = if (i == 0) localizedName else "",
+                        azStart = azEl.first,
+                        elStart = azEl.second,
+                        azEnd = 0.0,
+                        elEnd = 0.0,
+                        type = MarkerType.STAR_CLUSTER,
+                        id = index + 1
+                    ))
                 }
             } else {
-                xin[0] = lon; xin[1] = lat; xin[2] = 1.0
-                swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
-                markers.add(SkyMarker(localizedName, (xout[0] + 180.0) % 360.0, xout[1], 0.0, 0.0, MarkerType.STAR_CLUSTER, id = index + 1))
+                val azEl = raDecToAzEl(star.first, star.second, jd, location)
+                markers.add(SkyMarker(localizedName, azEl.first, azEl.second, 0.0, 0.0, MarkerType.STAR_CLUSTER, id = index + 1))
             }
         }
 
-        // 6. Distinctive Vedic Stars (RA/Dec)
-        vedicStars.forEachIndexed { index, star ->
-            xin[0] = star.second * 15.0; xin[1] = star.third; xin[2] = 1.0
-            swe.swe_azalt(jd, SweConst.SE_EQU2HOR, observer, 0.0, 0.0, xin, xout)
-            val localizedName = localizer.getVedicStarName(index)
-            markers.add(SkyMarker(localizedName, (xout[0] + 180.0) % 360.0, xout[1], 0.0, 0.0, MarkerType.VEDIC_STAR, id = index))
+        // 6. Single Stars (Indices 0..14, 20..21)
+        singleVedicStarIds.forEachIndexed { index, starId ->
+            val star = starCatalog[starId] ?: return@forEachIndexed
+            val azEl = raDecToAzEl(star.first, star.second, jd, location)
+            // Flag logic: If Arundhati, set elEnd to 1.0 (to signal "draw above")
+            // If Vasistha, set elEnd to -1.0 (to signal "draw below" or shift)
+            val labelDirection = when(starId) {
+                "Arundhati" -> 1.0  // Signal: Above
+                "Vasistha" -> -1.0  // Signal: Below/Shifted
+                else -> 0.0         // Default
+            }
+            markers.add(SkyMarker(
+                id = index,
+                name = localizer.getVedicStarName(index),
+                azStart = azEl.first,
+                elStart = azEl.second,
+                azEnd = 0.0,
+                elEnd = labelDirection,
+                type = MarkerType.VEDIC_STAR
+            ))
         }
 
-        // 7. Ecliptic Line
+        // Shveta-tara (20)
+        listOf("Deneb" to 20).forEach { (starId, index) ->
+            starCatalog[starId]?.let { star ->
+                val azEl = raDecToAzEl(star.first, star.second, jd, location)
+                markers.add(SkyMarker(
+                    name = localizer.getVedicStarName(index),
+                    azStart = azEl.first,
+                    elStart = azEl.second,
+                    azEnd = 0.0,
+                    elEnd = 0.0,
+                    type = MarkerType.VEDIC_STAR,
+                    id = index
+                ))
+            }
+        }
+
+        // 7. Figures (Indices 15..19 and 22)
+        vedicFigures.forEach { figure ->
+            figure.lines.forEach { (startName, endName) ->
+                val startCoords = starCatalog[startName] ?: return@forEach
+                val endCoords = starCatalog[endName] ?: return@forEach
+                
+                val startAzEl = raDecToAzEl(startCoords.first, startCoords.second, jd, location)
+                val endAzEl = raDecToAzEl(endCoords.first, endCoords.second, jd, location)
+                
+                markers.add(SkyMarker(
+                    id = figure.nameIndex,
+                    name = if (startName == figure.lines[0].first) localizer.getVedicStarName(figure.nameIndex) else "",
+                    azStart = startAzEl.first,
+                    elStart = startAzEl.second,
+                    azEnd = endAzEl.first,
+                    elEnd = endAzEl.second,
+                    type = MarkerType.VEDIC_FIGURE
+                ))
+            }
+        }
+
+        // 8. Vishnu-pada (Galactic Center) - Index 21
+        val gcAzEl = raDecToAzEl(17.76, -29.01, jd, location)
+        markers.add(SkyMarker(
+            id = 22,
+            name = localizer.getVedicStarName(21),
+            azStart = gcAzEl.first,
+            elStart = gcAzEl.second,
+            azEnd = 0.0,
+            elEnd = 0.0,
+            type = MarkerType.SPECIAL_MARKER
+        ))
+
+        // 9. Ecliptic Line
         for (i in 0 until 360 step 5) {
             xin[0] = i.toDouble(); xin[1] = 0.0; xin[2] = 1.0
             swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
@@ -784,11 +943,42 @@ class PanchangCalculator(private val swe: SwissEph) {
             markers.add(SkyMarker("", azS, elS, (xout[0] + 180.0) % 360.0, xout[1], MarkerType.ECLIPTIC_LINE))
         }
 
-        // 8. Zenith and Nadir
+        // 10. Lunar Orbit
+        val nodePos = DoubleArray(6)
+        swe.swe_calc_ut(jd, SweConst.SE_TRUE_NODE, SweConst.SEFLG_SWIEPH, nodePos, serr)
+        val nodeLon = nodePos[0]
+        val inclination = 5.145
+
+        for (i in 0 until 360 step 5) {
+            val u = i.toDouble() - nodeLon
+            val lon = (nodeLon + atan2(sin(u * PI / 180.0) * cos(inclination * PI / 180.0), cos(u * PI / 180.0)).let { it * 180.0 / PI } + 360.0) % 360.0
+            val lat = asin(sin(u * PI / 180.0) * sin(inclination * PI / 180.0)) * 180.0 / PI
+            
+            xin[0] = lon; xin[1] = lat; xin[2] = 1.0
+            swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
+            val azS = (xout[0] + 180.0) % 360.0; val elS = xout[1]
+
+            val uNext = (i + 5.0) - nodeLon
+            val lonNext = (nodeLon + atan2(sin(uNext * PI / 180.0) * cos(inclination * PI / 180.0), cos(uNext * PI / 180.0)).let { it * 180.0 / PI } + 360.0) % 360.0
+            val latNext = asin(sin(uNext * PI / 180.0) * sin(inclination * PI / 180.0)) * 180.0 / PI
+            
+            xin[0] = lonNext; xin[1] = latNext
+            swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
+            markers.add(SkyMarker("", azS, elS, (xout[0] + 180.0) % 360.0, xout[1], MarkerType.LUNAR_ORBIT))
+        }
+
+        // 11. Zenith and Nadir
         markers.add(SkyMarker(localizer.labels.zenith, 0.0, 90.0, 0.0, 90.0, MarkerType.ZENITH))
         markers.add(SkyMarker(localizer.labels.nadir, 0.0, -90.0, 0.0, -90.0, MarkerType.NADIR))
 
         return markers
+    }
+
+    private fun raDecToAzEl(ra: Double, dec: Double, jd: Double, loc: LocationData): Pair<Double, Double> {
+        val xin = doubleArrayOf(ra * 15.0, dec, 1.0)
+        val xout = DoubleArray(3)
+        swe.swe_azalt(jd, SweConst.SE_EQU2HOR, doubleArrayOf(loc.longitude, loc.latitude, loc.altitude), 0.0, 0.0, xin, xout)
+        return (xout[0] + 180.0) % 360.0 to xout[1]
     }
 
     private fun unixTimestampToJd(timestamp: Long): Double = timestamp / 86400000.0 + 2440587.5
@@ -799,4 +989,6 @@ class PanchangCalculator(private val swe: SwissEph) {
     private fun formatLocalTime(timestamp: Long, zoneId: ZoneId): String {
         return LocalDateTime.ofInstant(Instant.ofEpochMilli(timestamp), zoneId).format(DateTimeFormatter.ofPattern("HH:mm"))
     }
+
+    private data class MonthInfo(val name: String, val number: Int, val isAdhika: Boolean)
 }

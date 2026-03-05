@@ -37,7 +37,10 @@
       "julianDate": "जूलियन-दिनाङ्कः"
     },
     "planets": ["सूर्यः", "चन्द्रः", "मङ्गलः", "बुधः", "गुरुः", "शुक्रः", "शनिः", "राहुः", "केतुः"],
-    "vedicStars": ["ध्रुवः", "अगस्त्यः", "मृगव्याधः", "अभिजित्", "क्रतुः", "पुलहः", "पुलस्त्यः", "अत्रिः", "अङ्गिराः", "वसिष्ठः", "मरीचिः", "अरुन्धती"],
+    "vedicStars": [
+      "ध्रुवः", "अगस्त्यः", "मृगव्याधः", "अभिजित्", "क्रतुः", "पुलहः", "पुलस्त्यः", "अत्रिः", "अङ्गिराः", "वसिष्ठः", "मरीचिः", "अरुन्धती",
+      "ब्रह्महृदयम्", "सरमा", "मायावती", "शिशुमारः", "हंसः", "गरुडः", "प्रजापतिः", "त्रिशङ्कुः", "श्वेततारा", "विष्णुपदम्", "सप्तर्षयः"
+    ],
     "cardinalPoints": ["उत्तरा", "ईशानी", "पूर्वा", "आग्नेयी", "दक्षिणा", "नैर्ऋती", "पश्चिमा", "वायव्या"],
     "tithis": ["प्रतिपदा", "द्वितीया", "तृतीया", "चतुर्थी", "पञ्चमी", "षष्ठी", "सप्तमी", "अष्टमी", "नवमी", "दशमी", "एकादशी", "द्वादशी", "त्रयोदशी", "चतुर्दशी", "पूर्णिमा", "प्रतिपदा", "द्वितीया", "तृतीया", "चतुर्थी", "पञ्चमी", "षष्ठी", "सप्तमी", "अष्टमी", "नवमी", "दशमी", "एकादशी", "द्वादशी", "त्रयोदशी", "चतुर्दशी", "अमावस्या"],
     "nakshatras": ["अश्विनी", "भरणी", "कृत्तिका", "रोहिणी", "मृगशिरा", "आर्द्रा", "पुनर्वसु", "पुष्य", "आश्लेषा", "मघा", "पूर्वाफाल्गुनी", "उत्तराफाल्गुनी", "हस्त", "चित्रा", "स्वाती", "विशाखा", "अनुराधा", "ज्येष्ठा", "मूल", "पूर्वाषाढ़ा", "उत्तराषाढ़ा", "श्रवण", "धनिष्ठा", "शतभिषा", "पूर्वाभाद्रपद", "उत्तराभाद्रपद", "रेवती"],
@@ -47,8 +50,8 @@
     "months": ["चैत्रः", "वैशाखः", "ज्येष्ठः", "आषाढः", "श्रावणः", "भाद्रपदः", "आश्विनः", "कार्तिकः", "मार्गशीर्षः", "पौषः", "माघः", "फाल्गुनः"],
     "rashis": ["मेषः", "वृषभः", "मिथुनः", "कर्कः", "सिंहः", "कन्या", "तुला", "वृश्चिकः", "धनुः", "मकरः", "कुम्भः", "मीनः"],
     "ritus": ["वसन्तः", "ग्रीष्मः", "वर्षा", "शरद्", "हेमन्तः", "शिशिरः"],
-    "samvatsaras": ["प्रभव", "विभव", "शुक्ल", "प्रमोद", "प्रजापति", "अङ्गिरा", "श्रीमुख", "भाव", "युवा", "धाता", "ईश्वर", "बहुधान्य", "प्रमाथी", "विक्रम", "वृष", "चित्रभानु", "स्वभानु", "तारण", "पार्थिव", "व्यय", "सर्वजित्", "सर्वधारी", "विरोधी", "विकृति", "खर", "नन्दन", "विजय", "जय", "मन्मथ", "दुर्मुख", "हेमलम्बी", "विलम्बी", "विकारी", "शार्वरी", "प्लव", "शुभकृत्", "शोभकृत्", "क्रोधी", "विश्वावसु", "पराभव", "प्लवङ्ग", "कीलक", "सौम्य", "साधारण", "विरोधकृत्", "परिधावी", "प्रमादी", "विक्रम", "राक्षस", "नल", "पिङ्गल", "कालययुक्त", "सिद्धार्थी", "रौद्र", "दुर्मति", "दुन्दुभी", "रुधिरोद्गारी", "रक्ताक्षी", "क्रोधन", "अक्षय"],
-    "muhurtas": ["रौद्र", "श्वेत", "मैत्र", "सारभट", "सावित्रे", "वैराज", "विश्वावसु", "अभिजित्", "रौहिण", "बल", "विजय", "नैरृत", "वरुण", "सौम्य", "भग", "गिरिश", "अजपाद", "अहिर्बुध्न्य", "पुष्य", "अश्विनी", "यम", "अग्नि", "विधातृ", "कण्ड", "अदिति", "जीव", "विष्णु", "द्युतिमद्", "ब्रह्म", "समुद्रः"],
+    "samvatsaras": ["प्रभव", "विभव", "शुक्ल", "प्रमोद", "प्रजापति", "अङ्गिरा", "श्रीमुख", "भाव", "युवा", "धाता", "ईश्वर", "बहुधान्य", "प्रमाथी", "विक्रम", "वृष", "चित्रभानु", "स्वभानु", "तारण", "पार्थिव", "व्यय", "सर्वजित्", "सर्वधारी", "विरोधी", "विकृति", "खर", "नन्दन", "विजय", "जय", "मन्मथ", "दुर्मुख", "हेमलम्बी", "विलम्बी", "विकारी", "शार्वरी", "प्लव", "शुभकृत्", "शोभकृत्", "क्रोधी", "विश्वावसु", "पराभव", "प्लवङ्ग", "कीलक", "सौम्य", "साधारण", "विरोधकृत्", "परिधावी", "प्रमादी", "आनन्द", "राक्षस", "अनल", "पिङ्गल", "कालययुक्त", "सिद्धार्थी", "रौद्र", "दुर्मति", "दुन्दुभी", "रुधिरोद्गारी", "रक्ताक्षी", "क्रोधन", "अक्षय"],
+    "muhurtas": ["रौद्र", "श्वेत", "मैत्र", "सारभट", "सावित्र", "वैराज", "विश्वावसु", "अभिजित्", "रौहिण", "बल", "विजय", "नैरृत", "वरुण", "सौम्य", "भग", "गिरिश", "अजपाद", "अहिर्बुध्न्य", "पुष्य", "अश्विनी", "यम", "अग्नि", "विधातृ", "कण्ड", "अदिति", "जीव", "विष्णु", "द्युतिमद्", "ब्रह्म", "समुद्रः"],
     "praharas": ["प्रातः", "सङ्गव", "मध्याह्न", "अपराह्न", "प्रदोष", "निशीथ", "त्रियामा", "उषः"],
     "ayanaNames": {
       "uttarayana": "उत्तरायणम्",
@@ -95,8 +98,11 @@
       "julianDate": "Julian Date"
     },
     "planets": ["Sūryaḥ", "Candraḥ", "Maṅgalaḥ", "Budhaḥ", "Guruḥ", "Śukraḥ", "Śaniḥ", "Rāhuḥ", "Ketuḥ"],
-    "vedicStars": ["Dhruvaḥ", "Agastyaḥ", "Mṛgavyādhaḥ", "Abhijit", "Kratuḥ", "Pulahaḥ", "Pulastyaḥ", "Atriḥ", "Aṅgirāḥ", "Vasiṣṭhaḥ", "Marīciḥ", "Arundhatī"],
-    "cardinalPoints": ["उत्तरा", "ईशानी", "पूर्वा", "आग्नेयी", "दक्षिणा", "नैर्ऋती", "पश्चिमा", "वायव्या"],
+    "vedicStars": [
+      "Dhruvaḥ", "Agastyaḥ", "Mṛgavyādhaḥ", "Abhijit", "Kratuḥ", "Pulahaḥ", "Pulastyaḥ", "Atriḥ", "Aṅgirāḥ", "Vasiṣṭhaḥ", "Marīciḥ", "Arundhatī",
+      "Brahma-hṛdayam", "Saramā", "Māyāvatī", "Śiśumāraḥ", "Haṃsaḥ", "Garuḍaḥ", "Prajāpatiḥ", "Triśaṅkuḥ", "Śveta-tārā", "Viṣṇupadam", "Saptarṣayaḥ"
+    ],
+    "cardinalPoints": ["Uttarā", "Īśānī", "Pūrvā", "Āgneyī", "Dakṣiṇā", "Nairṛtī", "Paścimā", "Vāyavyā"],
     "tithis": ["Pratipadā", "Dvitīyā", "Tṛtīyā", "Caturthī", "Pañcamī", "Ṣaṣṭhī", "Saptamī", "Aṣṭamī", "Navamī", "Daśamī", "Ekādaśī", "Dvādaśī", "Trayodaśī", "Caturdaśī", "Pūrṇimā", "Pratipadā", "Dvitīyā", "Tṛtīyā", "Caturthī", "Pañcamī", "Ṣaṣṭhī", "Saptamī", "Aṣṭamī", "Navamī", "Daśamī", "Ekādaśī", "Dvādaśī", "Trayodaśī", "Caturdaśī", "Amāvasyā"],
     "nakshatras": ["Aśvinī", "Bharaṇī", "Kṛttikā", "Rohiṇī", "Mṛgaśirā", "Ārdrā", "Punarvasu", "Puṣya", "Āśleṣā", "Maghā", "Pūrvāphālgunī", "Uttarāphālgunī", "Hasta", "Citrā", "Svātī", "Viśākhā", "Anurādhā", "Jyeṣṭhā", "Mūla", "Pūrvāṣāḍhā", "Uttarāṣāḍhā", "Śravaṇa", "Dhaniṣṭhā", "Śatabhiṣā", "Pūrvābhādrapadā", "Uttarābhādrapadā", "Revatī"],
     "yogas": ["Viṣkumbha", "Prīti", "Āyuṣmān", "Saubhāgya", "Śobhana", "Atigaṇḍa", "Sukarmā", "Dhṛti", "Śūla", "Gaṇḍa", "Vṛddhi", "Dhruva", "Vyāghāta", "Harṣaṇa", "Vajra", "Siddhi", "Vyatipāta", "Varīyān", "Parigha", "Śiva", "Siddha", "Sādhya", "Śubha", "Śukla", "Brahma", "Indra", "Vaidhṛti"],
@@ -105,7 +111,7 @@
     "months": ["Caitraḥ", "Vaiśākhaḥ", "Jyeṣṭhaḥ", "Āṣāḍhaḥ", "Śrāvaṇaḥ", "Bhādrapadaḥ", "Āśvinaḥ", "Kārtikaḥ", "Mārgaśīrṣaḥ", "Pauṣaḥ", "Māghaḥ", "Phālgunaḥ"],
     "rashis": ["Meṣaḥ", "Vṛṣabhaḥ", "Mithunaḥ", "Karkaḥ", "Siṃhaḥ", "Kanyā", "Tulā", "Vṛścikaḥ", "Dhanuḥ", "Makaraḥ", "Kumbhaḥ", "Mīnaḥ"],
     "ritus": ["Vasantaḥ", "Grīṣmaḥ", "Varṣā", "Śarad", "Hemantaḥ", "Śiśiraḥ"],
-    "samvatsaras": ["Prabhava", "Vibhava", "Śukla", "Pramoda", "Prajāpati", "Aṅgirā", "Śrīmukha", "Bhava", "Yuva", "Dhātā", "Īśvara", "Bahudhānya", "Pramāthī", "Vikrama", "Vṛṣa", "Citrabhāनु", "Svabhānu", "Tāraṇa", "Pārthiva", "Vyaya", "Sarvajit", "Sarvadhārī", "Virodhī", "Vikṛti", "Khara", "Nandana", "Vijaya", "Jaya", "Manmatha", "Durmukha", "Hemalambī", "Vilambī", "Vikārī", "Śarvarī", "Plava", "Śubhakṛt", "Śobhakṛt", "Krodhī", "Viśvāvasu", "Parābhava", "Plavaṅga", "Kīlaka", "Saumya", "Sādhāraṇa", "Virodhakṛt", "Paridhāvī", "Pramādī", "Vikrama", "Rākṣasa", "Anala", "Piṅgala", "Kālayukta", "Siddhārtha", "Raudra", "Durmati", "Dundubhi", "Rudhirodgārī", "Raktākṣी", "Krodhana", "Akṣaya"],
+    "samvatsaras": ["Prabhava", "Vibhava", "Śukla", "Pramoda", "Prajāpati", "Aṅgirā", "Śrīmukha", "Bhava", "Yuva", "Dhātā", "Īśvara", "Bahudhānya", "Pramāthī", "Vikrama", "Vṛṣa", "Citrabhānu", "Svabhānu", "Tāraṇa", "Pārthiva", "Vyaya", "Sarvajit", "Sarvadhārī", "Virodhī", "Vikṛti", "Khara", "Nandana", "Vijay", "Jay", "Manmatha", "Durmukha", "Hemalambī", "Vilambī", "Vikārī", "Śarvarī", "Plava", "Śubhakṛt", "Śobhakṛt", "Krodhī", "Viśvāvasu", "Parābhava", "Plavaṅga", "Kīlaka", "Saumya", "Sādhāraṇa", "Virodhakṛt", "Paridhāvī", "Pramādī", "Ānanda", "Rākṣasa", "Anala", "Piṅgala", "Kālayukta", "Siddhārtha", "Raudra", "Durmati", "Dundubhi", "Rudhirodgārī", "Raktākṣī", "Krodhana", "Akṣaya"],
     "muhurtas": ["Raudra", "Śveta", "Maitra", "Sārabhaṭa", "Sāvitra", "Vairāja", "Viśvāvasu", "Abhijit", "Rauhiṇa", "Bala", "Vijaya", "Nairṛta", "Varuṇa", "Saumya", "Bhaga", "Giriśa", "Ajapāda", "Ahirbudhnya", "Puṣya", "Aśvinī", "Yama", "Agni", "Vidhātṛ", "Kaṇḍa", "Aditi", "Jīva", "Viṣṇu", "Dyutimad", "Brahma", "Samudra"],
     "praharas": ["Prātaḥ", "Saṅgava", "Madhyāhna", "Aparāhna", "Pradoṣa", "Niśītha", "Triyāmā", "Uṣaḥ"],
     "ayanaNames": {

@@ -94,7 +94,10 @@ open class DefaultLocalizer : PanchangLocalizer {
     )
 
     protected val vedicStars = listOf(
-        "Dhruva", "Agastya", "Mrigavyadha", "Abhijit", "Kratu", "Pulaha", "Pulastya", "Atri", "Angiras", "Vasistha", "Marichi", "Arundhati"
+        "Dhruva", "Agastya", "Mrigavyadha", "Abhijit", "Kratu", "Pulaha", "Pulastya", "Atri", "Angiras", "Vasistha", "Marichi", "Arundhati",
+        "Brahma-hridaya", "Sarama", "Mayavati",
+        "Śiśumāra", "Hamsa", "Garuḍa", "Prajāpati", "Triśaṅku",
+        "Rudra-tara", "Śveta-tara", "Viṣṇupada", "Saptarṣi"
     )
 
     protected val cardinalPoints = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")

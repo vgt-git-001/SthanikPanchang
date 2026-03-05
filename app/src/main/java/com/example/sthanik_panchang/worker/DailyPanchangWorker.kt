@@ -6,7 +6,6 @@ import android.app.Application
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.location.Location
 import android.os.Build
 import android.util.Log
 import androidx.work.CoroutineWorker
@@ -28,7 +27,6 @@ import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import kotlin.math.*
 
 class DailyPanchangWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
@@ -65,8 +63,6 @@ class DailyPanchangWorker(context: Context, params: WorkerParameters) : Coroutin
             return Result.retry()
         }
 
-        // Travel Logic: Only recalculate if location changed significantly (>10km)
-        // or if it's been more than 24 hours since last calculation
         if (!shouldRecalculate(prefs, locationData)) {
             Log.d("DailyPanchangWorker", "Location change not significant. Skipping sync.")
             return Result.success()
@@ -111,10 +107,6 @@ class DailyPanchangWorker(context: Context, params: WorkerParameters) : Coroutin
 
             scheduleAlarms(application, todayPanchang, prefs, locationData.timezoneId ?: "Asia/Kolkata")
             
-            // Store this as the last calculated location
-            // This would normally be saved back to preferencesManager
-            // For now, assume it's handled by the sync logic
-
         } catch (e: Exception) {
             Log.e("DailyPanchangWorker", "Error in daily calculation", e)
             return Result.failure()
@@ -146,7 +138,6 @@ class DailyPanchangWorker(context: Context, params: WorkerParameters) : Coroutin
                 )
             }
         } else {
-            // If home is a saved city, use the coordinates stored in prefs or find in list
             val loc = prefs.savedLocations.find { it.name == prefs.homeLocationId }
             loc ?: if (prefs.manualLocationEnabled) {
                 LocationData(prefs.manualLatitude, prefs.manualLongitude, name = prefs.manualCityName)
@@ -155,19 +146,14 @@ class DailyPanchangWorker(context: Context, params: WorkerParameters) : Coroutin
     }
 
     private fun shouldRecalculate(prefs: AppPreferences, newLoc: LocationData): Boolean {
-        // Implementation of stationary/distance check
-        // If we don't have a previous location, we must calculate
-        // Otherwise check distance > 10km
-        return true // Defaulting to true for now, can be refined with stored last calculated coords
+        return true 
     }
 
     private fun scheduleAlarms(context: Context, panchang: SthanikPanchang, prefs: AppPreferences, timezoneId: String) {
         val currentTime = System.currentTimeMillis()
         
-        // Cancel old ones first
         cancelAllAlarms(context, prefs)
 
-        // 1. Muhurtas
         panchang.muhurtas.forEach { muhurta ->
             val id = "muhurta_${muhurta.number}"
             val config = prefs.reminders[id]
@@ -176,7 +162,6 @@ class DailyPanchangWorker(context: Context, params: WorkerParameters) : Coroutin
             }
         }
 
-        // 2. Kala
         val kalaList = listOf(
             Triple("kala_rahu", "Rahu Kaalam", panchang.rahuKaalam),
             Triple("kala_yama", "Yamaganda", panchang.yamaganda),
@@ -190,7 +175,6 @@ class DailyPanchangWorker(context: Context, params: WorkerParameters) : Coroutin
             }
         }
 
-        // 3. Transitions
         val transitions = listOf(
             Triple("change_tithi", "Tithi Transition", panchang.tithi.endTimeUtc),
             Triple("change_nakshatra", "Nakshatra Transition", panchang.nakshatra.endTimeUtc)
@@ -202,7 +186,6 @@ class DailyPanchangWorker(context: Context, params: WorkerParameters) : Coroutin
             }
         }
 
-        // 4. Vrats
         val vrats = listOf(
             Triple("vrat_ekadashi", "Ekadashi", if (panchang.sunriseTithiNumber % 15 == 11) panchang.sunrise else 0L),
             Triple("vrat_sankashti", "Sankashti Chaturthi", if (panchang.sunriseTithiNumber == 19) panchang.sunrise else 0L),
@@ -216,7 +199,6 @@ class DailyPanchangWorker(context: Context, params: WorkerParameters) : Coroutin
             }
         }
 
-        // 5. Custom Combinations
         prefs.customCombinations.forEach { combo ->
             val config = prefs.reminders[combo.id]
             if (config?.isEnabled == true) {
@@ -248,10 +230,8 @@ class DailyPanchangWorker(context: Context, params: WorkerParameters) : Coroutin
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 if (alarmManager.canScheduleExactAlarms()) {
-                    // Use setExactAndAllowWhileIdle for critical timing even in Doze
                     alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent)
                 } else {
-                    // Fallback for non-exact permission
                     alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent)
                 }
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -271,10 +251,7 @@ class DailyPanchangWorker(context: Context, params: WorkerParameters) : Coroutin
 
     private fun cancelAllAlarms(context: Context, prefs: AppPreferences) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        // This is a broad clear based on all possible reminder IDs
-        // In a real app, you might want to track scheduled IDs more precisely
         val allIds = prefs.reminders.keys.toMutableSet()
-        // Add built-ins
         allIds.addAll(listOf("change_tithi", "change_nakshatra", "kala_rahu", "kala_yama", "kala_gulika", "vrat_ekadashi", "vrat_sankashti", "vrat_purnima", "vrat_amavasya"))
         (1..30).forEach { allIds.add("muhurta_$it") }
         
@@ -288,32 +265,28 @@ class DailyPanchangWorker(context: Context, params: WorkerParameters) : Coroutin
             )
             if (pendingIntent != null) {
                 alarmManager.cancel(pendingIntent)
+                pendingIntent.cancel()
             }
         }
     }
 
-    private fun matchesCustomCombination(combo: CustomCombination, panchang: SthanikPanchang): Boolean {
-        if (combo.tithi != null && panchang.sunriseTithiNumber != combo.tithi) return false
-        if (combo.nakshatra != null && panchang.nakshatra.number != combo.nakshatra) return false
-        if (combo.vara != null && panchang.vara.number != combo.vara) return false
-        if (combo.month != null && panchang.lunarMonthNumber != combo.month) return false
-        if (combo.paksha != null) {
-            val isShukla = panchang.sunriseTithiNumber <= 15
-            if (combo.paksha == 1 && !isShukla) return false
-            if (combo.paksha == 2 && isShukla) return false
+    private fun unixTimestampOfLocalTime(timeStr: String, dateTimestamp: Long, timezoneId: String): Long {
+        return try {
+            val localTime = LocalTime.parse(timeStr, DateTimeFormatter.ofPattern("HH:mm"))
+            val zoneId = ZoneId.of(timezoneId)
+            val localDate = Instant.ofEpochMilli(dateTimestamp).atZone(zoneId).toLocalDate()
+            localDate.atTime(localTime).atZone(zoneId).toInstant().toEpochMilli()
+        } catch (e: Exception) {
+            0L
         }
-        return true
     }
 
-    private fun unixTimestampOfLocalTime(timeStr: String, baseDate: Long, timezoneId: String): Long {
-        try {
-            val zone = ZoneId.of(timezoneId)
-            val base = Instant.ofEpochMilli(baseDate).atZone(zone).toLocalDate()
-            val formatter = DateTimeFormatter.ofPattern("HH:mm")
-            val time = LocalTime.parse(timeStr, formatter)
-            return base.atTime(time).atZone(zone).toInstant().toEpochMilli()
-        } catch (e: Exception) {
-            return 0L
-        }
+    private fun matchesCustomCombination(combo: CustomCombination, panchang: SthanikPanchang): Boolean {
+        if (combo.tithi != null && combo.tithi != panchang.tithi.number) return false
+        if (combo.nakshatra != null && combo.nakshatra != panchang.nakshatra.number) return false
+        if (combo.vara != null && combo.vara != panchang.vara.number) return false
+        if (combo.yoga != null && combo.yoga != panchang.yoga.number) return false
+        if (combo.karana != null && combo.karana != panchang.karana.number) return false
+        return true
     }
 }

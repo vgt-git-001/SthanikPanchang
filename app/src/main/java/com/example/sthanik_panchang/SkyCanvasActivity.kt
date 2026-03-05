@@ -1,5 +1,6 @@
 package com.example.sthanik_panchang
 
+import android.graphics.DashPathEffect
 import android.graphics.Typeface
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -223,6 +224,25 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
             }
         }
 
+        val starLabelPaint = remember(zoom) {
+            android.graphics.Paint().apply {
+                color = android.graphics.Color.WHITE
+                textSize = 24f * sqrt(zoom).coerceAtMost(2f)
+                textAlign = android.graphics.Paint.Align.CENTER
+                isAntiAlias = false
+                alpha = (255 * 0.6f).toInt()
+            }
+        }
+
+        val vishnuPadaPaint = remember(tertiaryColorArgb) {
+            android.graphics.Paint().apply {
+                color = tertiaryColorArgb
+                style = android.graphics.Paint.Style.STROKE
+                strokeWidth = 3f
+                isAntiAlias = true
+            }
+        }
+
         val planetLabelPaint = remember(zoom) {
             android.graphics.Paint().apply {
                 color = android.graphics.Color.WHITE
@@ -304,32 +324,42 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
 
                     val markerPaths = mutableMapOf<Int, Path>()
                     markers.forEachIndexed { index, marker ->
-                        if (marker.type == MarkerType.RASHI_BOUNDARY || marker.type == MarkerType.NAKSHATRA_DIVIDER || marker.type == MarkerType.ECLIPTIC_LINE) {
+                        if (marker.type == MarkerType.RASHI_BOUNDARY || marker.type == MarkerType.NAKSHATRA_DIVIDER || marker.type == MarkerType.ECLIPTIC_LINE || marker.type == MarkerType.LUNAR_ORBIT || marker.type == MarkerType.VEDIC_FIGURE) {
                             val path = Path()
-                            val steps = 20
-                            var pointsAdded = 0
-                            var lastPWasNull = true
-                            var prevX = 0f; var prevY = 0f
-                            for (i in 0..steps) {
-                                val frac = i.toDouble() / steps
-                                val curAz = marker.azStart + frac * getAngleDiff(marker.azEnd, marker.azStart)
-                                val curEl = marker.elStart + frac * (marker.elEnd - marker.elStart)
-                                val p = projectStereographicOptimized(curAz, curEl, sA, cA, sP, cP, center, zoom, size.width)
-                                if (p != null) {
-                                    if (lastPWasNull) {
-                                        path.moveTo(p.x, p.y)
-                                        lastPWasNull = false
-                                    } else {
-                                        path.quadraticTo(prevX, prevY, (prevX + p.x) / 2f, (prevY + p.y) / 2f)
-                                    }
-                                    prevX = p.x; prevY = p.y; pointsAdded++
-                                } else {
-                                    lastPWasNull = true
+                            if (marker.type == MarkerType.VEDIC_FIGURE) {
+                                val p1 = projectStereographicOptimized(marker.azStart, marker.elStart, sA, cA, sP, cP, center, zoom, size.width)
+                                val p2 = projectStereographicOptimized(marker.azEnd, marker.elEnd, sA, cA, sP, cP, center, zoom, size.width)
+                                if (p1 != null && p2 != null) {
+                                    path.moveTo(p1.x, p1.y)
+                                    path.lineTo(p2.x, p2.y)
+                                    markerPaths[index] = path
                                 }
-                            }
-                            if (pointsAdded > 1) {
-                                if (!lastPWasNull) path.lineTo(prevX, prevY)
-                                markerPaths[index] = path
+                            } else {
+                                val steps = 20
+                                var pointsAdded = 0
+                                var lastPWasNull = true
+                                var prevX = 0f; var prevY = 0f
+                                for (i in 0..steps) {
+                                    val frac = i.toDouble() / steps
+                                    val curAz = marker.azStart + frac * getAngleDiff(marker.azEnd, marker.azStart)
+                                    val curEl = marker.elStart + frac * (marker.elEnd - marker.elStart)
+                                    val p = projectStereographicOptimized(curAz, curEl, sA, cA, sP, cP, center, zoom, size.width)
+                                    if (p != null) {
+                                        if (lastPWasNull) {
+                                            path.moveTo(p.x, p.y)
+                                            lastPWasNull = false
+                                        } else {
+                                            path.quadraticTo(prevX, prevY, (prevX + p.x) / 2f, (prevY + p.y) / 2f)
+                                        }
+                                        prevX = p.x; prevY = p.y; pointsAdded++
+                                    } else {
+                                        lastPWasNull = true
+                                    }
+                                }
+                                if (pointsAdded > 1) {
+                                    if (!lastPWasNull) path.lineTo(prevX, prevY)
+                                    markerPaths[index] = path
+                                }
                             }
                         }
                     }
@@ -354,15 +384,78 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                                     val color = when (marker.type) {
                                         MarkerType.RASHI_BOUNDARY -> tertiaryColor.copy(alpha = 0.4f)
                                         MarkerType.ECLIPTIC_LINE -> Color.Cyan.copy(alpha = 0.25f)
+                                        MarkerType.LUNAR_ORBIT -> Color.White.copy(alpha = 0.15f)
+                                        MarkerType.VEDIC_FIGURE -> Color(0xFFFFD700).copy(alpha = 0.5f)
                                         else -> outlineVariant.copy(alpha = 0.3f)
                                     }
-                                    drawPath(path, color, style = Stroke(if (marker.type == MarkerType.RASHI_BOUNDARY) stroke1 else stroke08))
+                                    val strokeWidth = if (marker.type == MarkerType.RASHI_BOUNDARY) stroke1 else stroke08
+                                    val style = if (marker.type == MarkerType.VEDIC_FIGURE) {
+                                        Stroke(width = 1.5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f)))
+                                    } else {
+                                        Stroke(strokeWidth)
+                                    }
+                                    drawPath(path, color, style = style)
+                                    
+                                    // FIX: Always draw endpoint stars for Figures (Trishanku, Prajapati, etc.)
+                                    if (marker.type == MarkerType.VEDIC_FIGURE) {
+                                        val pStart = projectStereographicOptimized(marker.azStart, marker.elStart, sA, cA, sP, cP, center, zoom, size.width)
+                                        val pEnd = projectStereographicOptimized(marker.azEnd, marker.elEnd, sA, cA, sP, cP, center, zoom, size.width)
+                                        if (pStart != null) drawCircle(Color.White.copy(alpha = 0.8f), 2.5f * sqrt(zoom).coerceAtMost(2f), pStart)
+                                        if (pEnd != null) drawCircle(Color.White.copy(alpha = 0.8f), 2.5f * sqrt(zoom).coerceAtMost(2f), pEnd)
+                                    }
                                 }
-                                if (p != null && (marker.type == MarkerType.STAR_CLUSTER || marker.type == MarkerType.VEDIC_STAR)) {
-                                    val glow = (if (marker.id == 2) 30f else 20f) * zoom.coerceAtMost(2f)
-                                    drawCircle(brush = Brush.radialGradient(0f to Color.White.copy(alpha = 0.3f), 0.5f to Color.Transparent, center = p, radius = glow), radius = glow, center = p)
-                                    drawCircle(Color.White.copy(alpha = 0.9f), (if (marker.id == 0 || marker.id == 2) 3.5f else 2f) * sqrt(zoom).coerceAtMost(2f), p)
+
+                                if (p != null) {
+                                    when {
+                                        marker.type == MarkerType.SPECIAL_MARKER -> { // Vishnu-pada
+                                            val radius = 20f * zoom.coerceAtMost(3f)
+                                            drawContext.canvas.nativeCanvas.drawCircle(p.x, p.y, radius, vishnuPadaPaint)
+                                            drawContext.canvas.nativeCanvas.drawLine(p.x - radius, p.y, p.x + radius, p.y, vishnuPadaPaint)
+                                            drawContext.canvas.nativeCanvas.drawLine(p.x, p.y - radius, p.x, p.y + radius, vishnuPadaPaint)
+                                            if (zoom > 1.5f) {
+                                                // Spaced label: below the crosshair
+                                                drawContext.canvas.nativeCanvas.drawText(marker.name, p.x, p.y + radius + 55f, starLabelPaint)
+                                            }
+                                        }
+                                        marker.type == MarkerType.VEDIC_FIGURE -> {
+                                            if (zoom > 1.5f && marker.name.isNotEmpty()) {
+                                                // Spaced figure label: above the starting star
+                                                drawContext.canvas.nativeCanvas.drawText(
+                                                    marker.name, p.x, p.y - 50f, 
+                                                    starLabelPaint.apply { textSize = 28f * sqrt(zoom); alpha = 200 }
+                                                )
+                                            }
+                                        }
+                                        marker.type == MarkerType.STAR_CLUSTER || marker.type == MarkerType.VEDIC_STAR -> {
+                                            val starSize = if (marker.id == 2) 5f else 3f
+                                            val glowSize = (if (marker.id == 2) 30f else 20f) * zoom.coerceAtMost(2f)
+                                            drawCircle(
+                                                brush = Brush.radialGradient(
+                                                    0f to Color.White.copy(alpha = 0.3f),
+                                                    0.5f to Color.Transparent,
+                                                    center = p,
+                                                    radius = glowSize
+                                                ),
+                                                radius = glowSize,
+                                                center = p
+                                            )
+                                            drawCircle(Color.White.copy(alpha = 0.9f), starSize * sqrt(zoom).coerceAtMost(2f), p)
+                                            
+                                            // Spaced star label: below the glow
+                                            if (marker.name.isNotEmpty() && (zoom > 1.5f || marker.id < 5)) {
+                                                // Check our flag: if elEnd is 1.0, move label ABOVE. Otherwise, move BELOW.
+                                                val isLabelAbove = marker.elEnd == 1.0
+                                                val labelYOffset = if (isLabelAbove) {
+                                                    -(glowSize + 45f) // Move above the glow
+                                                } else {
+                                                    glowSize + 35f   // Default: below the glow
+                                                }
+                                                drawContext.canvas.nativeCanvas.drawText(marker.name, p.x, p.y + labelYOffset, starLabelPaint.apply { textSize = 24f * sqrt(zoom) })
+                                            }
+                                        }
+                                    }
                                 }
+
                                 if (p != null && (marker.type == MarkerType.RASHI_LABEL || marker.type == MarkerType.NAKSHATRA_LABEL)) {
                                     val paint = if (marker.type == MarkerType.RASHI_LABEL) rashiLabelPaint else nakshatraLabelPaint
                                     paint.alpha = (255 * 0.7f).toInt()
@@ -379,10 +472,22 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                                 val p = projectStereographicOptimized(planet.azimuth, planet.elevation, sA, cA, sP, cP, center, zoom, size.width)
                                 if (p != null) {
                                     val isSunOrMoon = planet.id == SweConst.SE_SUN || planet.id == SweConst.SE_MOON
+                                    val isNode = planet.id == SweConst.SE_TRUE_NODE || planet.id == 100 || planet.id == SweConst.SE_MEAN_NODE
                                     val radius = (if (isSunOrMoon) 25f * zoom else 4f * zoom).coerceIn(4f, 300f)
-                                    drawCircle(planetColor(planet.id), radius, p)
+                                    
+                                    if (isNode) {
+                                        drawCircle(
+                                            color = Color.Gray.copy(alpha = 0.6f),
+                                            radius = radius,
+                                            center = p,
+                                            style = Stroke(width = 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 5f)))
+                                        )
+                                    } else {
+                                        drawCircle(planetColor(planet.id), radius, p)
+                                    }
+                                    
                                     planetLabelPaint.textSize = (32f * sqrt(zoom)).coerceIn(20f, 60f)
-                                    drawContext.canvas.nativeCanvas.drawText(planet.name, p.x, p.y - radius - 20f, planetLabelPaint)
+                                    drawContext.canvas.nativeCanvas.drawText(planet.name, p.x, p.y - radius - 35f, planetLabelPaint)
                                 }
                             }
                             directions.forEach { (az, label) ->
