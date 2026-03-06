@@ -17,6 +17,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -36,11 +37,16 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.sthanik_panchang.model.MarkerType
 import com.example.sthanik_panchang.model.PlanetSkyPosition
 import com.example.sthanik_panchang.model.SkyMarker
 import com.example.sthanik_panchang.theme.SthanikPanchangTheme
 import swisseph.SweConst
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import kotlin.math.*
 import kotlin.random.Random
 
@@ -68,23 +74,10 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
         accelSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         magSensor = sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
 
-        val planetPositions = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-            intent.getParcelableArrayListExtra("PLANET_SKY_POSITIONS", PlanetSkyPosition::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            intent.getParcelableArrayListExtra<PlanetSkyPosition>("PlanetSkyPosition")
-        } ?: emptyList()
-
-        val skyMarkers = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-            intent.getParcelableArrayListExtra("SKY_MARKERS", SkyMarker::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            intent.getParcelableArrayListExtra<SkyMarker>("SKY_MARKERS")
-        } ?: emptyList()
-
-        val cardinalPoints = intent.getStringArrayListExtra("CARDINAL_POINTS") ?: emptyList<String>()
-
         setContent {
+            val panchangViewModel: PanchangViewModel = viewModel()
+            val uiState by panchangViewModel.uiState.collectAsState()
+            
             SthanikPanchangTheme {
                 val matrix by _rotationMatrix
 
@@ -94,8 +87,38 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                     label = "zoom"
                 )
 
-                SkyView(planetPositions, skyMarkers, cardinalPoints, matrix, animatedZoom) { newZoom ->
-                    zoomFactor.floatValue = newZoom
+                val selectedPanchang = uiState.selectedPanchang
+                if (selectedPanchang != null) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        SkyView(
+                            planets = selectedPanchang.planetSkyPositions,
+                            markers = selectedPanchang.skyMarkers,
+                            cardinalNames = selectedPanchang.cardinalPoints,
+                            matrix = matrix,
+                            zoom = animatedZoom,
+                            onZoomChange = { zoomFactor.floatValue = it }
+                        )
+
+                        val zoneId = remember(uiState.location?.timezoneId) {
+                            ZoneId.of(uiState.location?.timezoneId ?: "Asia/Kolkata")
+                        }
+                        val currentDateTime = LocalDateTime.ofInstant(
+                            Instant.ofEpochMilli(uiState.selectedDate), 
+                            zoneId
+                        )
+
+                        Box(modifier = Modifier.align(Alignment.BottomCenter)) {
+                            TimeControllerBar(
+                                currentDateTime = currentDateTime,
+                                zoneId = zoneId,
+                                onDateTimeChanged = { newTime ->
+                                    panchangViewModel.updateSelectedDateTime(
+                                        newTime.atZone(zoneId).toInstant().toEpochMilli()
+                                    )
+                                }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -386,7 +409,7 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                                         MarkerType.RASHI_BOUNDARY -> tertiaryColor.copy(alpha = 0.4f)
                                         MarkerType.ECLIPTIC_LINE -> Color.Cyan.copy(alpha = 0.25f)
                                         MarkerType.LUNAR_ORBIT -> Color.White.copy(alpha = 0.15f)
-                                        MarkerType.VEDIC_FIGURE -> Color(outlineVariantArgb).copy(alpha = 0.3f)
+                                        MarkerType.VEDIC_FIGURE -> Color(outlineVariantArgb).copy(alpha = 0.5f)
                                         else -> outlineVariant.copy(alpha = 0.3f)
                                     }
                                     val strokeWidth = if (marker.type == MarkerType.RASHI_BOUNDARY) stroke1 else stroke08
@@ -592,5 +615,87 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
         while (diff > 180) diff -= 360.0
         while (diff < -180) diff += 360.0
         return diff
+    }
+
+    @Composable
+    fun TimeControllerBar(
+        currentDateTime: LocalDateTime,
+        zoneId: ZoneId,
+        onDateTimeChanged: (LocalDateTime) -> Unit
+    ) {
+        // Local state for the slider to prevent jumping while dragging
+        var sliderValue by remember(currentDateTime) { 
+            mutableFloatStateOf((currentDateTime.hour * 60 + currentDateTime.minute).toFloat()) 
+        }
+        
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+                .padding(bottom = 80.dp), // Space for FAB
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+            tonalElevation = 4.dp
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                // 1. Date/Time Display
+                Text(
+                    text = currentDateTime.format(DateTimeFormatter.ofPattern("dd MMM yyyy  HH:mm")),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // 2. Step Controls
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = { onDateTimeChanged(currentDateTime.minusDays(1)) }) {
+                        Icon(Icons.Default.KeyboardDoubleArrowLeft, "Prev Day")
+                    }
+                    IconButton(onClick = { onDateTimeChanged(currentDateTime.minusHours(1)) }) {
+                        Icon(Icons.Default.ChevronLeft, "Prev Hour")
+                    }
+                    
+                    // Reset to Now using the app's current timezone
+                    FilledTonalIconButton(onClick = { 
+                        onDateTimeChanged(LocalDateTime.now(zoneId)) 
+                    }) {
+                        Icon(Icons.Default.Update, "Reset to Now")
+                    }
+
+                    IconButton(onClick = { onDateTimeChanged(currentDateTime.plusHours(1)) }) {
+                        Icon(Icons.Default.ChevronRight, "Next Hour")
+                    }
+                    IconButton(onClick = { onDateTimeChanged(currentDateTime.plusDays(1)) }) {
+                        Icon(Icons.Default.KeyboardDoubleArrowRight, "Next Day")
+                    }
+                }
+
+                // 3. Scrubber Slider
+                Slider(
+                    value = sliderValue,
+                    onValueChange = { newValue ->
+                        sliderValue = newValue
+                        val totalMinutes = newValue.toInt()
+                        val newTime = currentDateTime.withHour(totalMinutes / 60)
+                            .withMinute(totalMinutes % 60)
+                        onDateTimeChanged(newTime)
+                    },
+                    valueRange = 0f..1439f,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    colors = SliderDefaults.colors(
+                        thumbColor = MaterialTheme.colorScheme.primary,
+                        activeTrackColor = MaterialTheme.colorScheme.primary
+                    )
+                )
+            }
+        }
     }
 }
