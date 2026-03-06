@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -385,7 +386,7 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                                         MarkerType.RASHI_BOUNDARY -> tertiaryColor.copy(alpha = 0.4f)
                                         MarkerType.ECLIPTIC_LINE -> Color.Cyan.copy(alpha = 0.25f)
                                         MarkerType.LUNAR_ORBIT -> Color.White.copy(alpha = 0.15f)
-                                        MarkerType.VEDIC_FIGURE -> Color(0xFFFFD700).copy(alpha = 0.5f)
+                                        MarkerType.VEDIC_FIGURE -> Color(outlineVariantArgb).copy(alpha = 0.3f)
                                         else -> outlineVariant.copy(alpha = 0.3f)
                                     }
                                     val strokeWidth = if (marker.type == MarkerType.RASHI_BOUNDARY) stroke1 else stroke08
@@ -443,14 +444,7 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                                             
                                             // Spaced star label: below the glow
                                             if (marker.name.isNotEmpty() && (zoom > 1.5f || marker.id < 5)) {
-                                                // Check our flag: if elEnd is 1.0, move label ABOVE. Otherwise, move BELOW.
-                                                val isLabelAbove = marker.elEnd == 1.0
-                                                val labelYOffset = if (isLabelAbove) {
-                                                    -(glowSize + 45f) // Move above the glow
-                                                } else {
-                                                    glowSize + 35f   // Default: below the glow
-                                                }
-                                                drawContext.canvas.nativeCanvas.drawText(marker.name, p.x, p.y + labelYOffset, starLabelPaint.apply { textSize = 24f * sqrt(zoom) })
+                                                drawContext.canvas.nativeCanvas.drawText(marker.name, p.x, p.y + glowSize + 35f, starLabelPaint.apply { textSize = 24f * sqrt(zoom) })
                                             }
                                         }
                                     }
@@ -475,15 +469,45 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                                     val isNode = planet.id == SweConst.SE_TRUE_NODE || planet.id == 100 || planet.id == SweConst.SE_MEAN_NODE
                                     val radius = (if (isSunOrMoon) 25f * zoom else 4f * zoom).coerceIn(4f, 300f)
                                     
-                                    if (isNode) {
-                                        drawCircle(
-                                            color = Color.Gray.copy(alpha = 0.6f),
-                                            radius = radius,
-                                            center = p,
-                                            style = Stroke(width = 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 5f)))
-                                        )
-                                    } else {
-                                        drawCircle(planetColor(planet.id), radius, p)
+                                    when {
+                                        isNode -> {
+                                            drawCircle(
+                                                color = Color.Gray.copy(alpha = 0.6f),
+                                                radius = radius,
+                                                center = p,
+                                                style = Stroke(width = 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 5f)))
+                                            )
+                                        }
+                                        planet.id == SweConst.SE_MOON -> {
+                                            drawCircle(Color.DarkGray, radius, p)
+                                            val k = 1.0 - 2.0 * abs(0.5 - planet.phase)
+                                            val terminatorWidthFactor = (1.0 - 2.0 * k).toFloat()
+                                            rotate(degrees = planet.phaseAngle.toFloat(), pivot = p) {
+                                                val moonPath = Path().apply {
+                                                    addArc(
+                                                        Rect(p.x - radius, p.y - radius, p.x + radius, p.y + radius),
+                                                        -90f,
+                                                        180f
+                                                    )
+                                                    arcTo(
+                                                        rect = Rect(
+                                                            p.x - radius * abs(terminatorWidthFactor),
+                                                            p.y - radius,
+                                                            p.x + radius * abs(terminatorWidthFactor),
+                                                            p.y + radius
+                                                        ),
+                                                        startAngleDegrees = 90f,
+                                                        sweepAngleDegrees = if (terminatorWidthFactor > 0) -180f else 180f,
+                                                        forceMoveTo = false
+                                                    )
+                                                    close()
+                                                }
+                                                drawPath(moonPath, Color(0xFFFFF5E1))
+                                            }
+                                        }
+                                        else -> {
+                                            drawCircle(planetColor(planet.id), radius, p)
+                                        }
                                     }
                                     
                                     planetLabelPaint.textSize = (32f * sqrt(zoom)).coerceIn(20f, 60f)

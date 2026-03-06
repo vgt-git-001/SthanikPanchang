@@ -866,20 +866,13 @@ class PanchangCalculator(private val swe: SwissEph) {
         singleVedicStarIds.forEachIndexed { index, starId ->
             val star = starCatalog[starId] ?: return@forEachIndexed
             val azEl = raDecToAzEl(star.first, star.second, jd, location)
-            // Flag logic: If Arundhati, set elEnd to 1.0 (to signal "draw above")
-            // If Vasistha, set elEnd to -1.0 (to signal "draw below" or shift)
-            val labelDirection = when(starId) {
-                "Arundhati" -> 1.0  // Signal: Above
-                "Vasistha" -> -1.0  // Signal: Below/Shifted
-                else -> 0.0         // Default
-            }
             markers.add(SkyMarker(
                 id = index,
                 name = localizer.getVedicStarName(index),
                 azStart = azEl.first,
                 elStart = azEl.second,
                 azEnd = 0.0,
-                elEnd = labelDirection,
+                elEnd = 0.0,
                 type = MarkerType.VEDIC_STAR
             ))
         }
