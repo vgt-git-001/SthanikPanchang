@@ -69,6 +69,10 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
 
     private val zoomFactor = mutableFloatStateOf(1f)
     private var isManualMode by mutableStateOf(false)
+    
+    // Global state for manual orientation to allow reset from external button
+    private val manualAzimuth = mutableDoubleStateOf(0.0)
+    private val manualPitch = mutableDoubleStateOf(0.0)
 
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -114,7 +118,8 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                             cardinalNames = cardinalNames,
                             matrix = matrix,
                             zoom = animatedZoom,
-                            onZoomChange = { zoomFactor.floatValue = it }
+                            onZoomChange = { zoomFactor.floatValue = it },
+                            onTap = { isTimeTravelExpanded = false }
                         )
                     } else if (uiState.isLoading) {
                         CircularProgressIndicator(
@@ -138,28 +143,72 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                             .align(Alignment.BottomCenter)
                             .padding(bottom = 16.dp)
                     ) {
-                        // Mode Switch Button (Icons only)
-                        SmallFloatingActionButton(
-                            onClick = {
-                                if (!isManualMode) {
-                                    unregisterSensors()
-                                } else {
-                                    registerSensors()
-                                }
-                                isManualMode = !isManualMode
-                            },
+                        // Action Buttons Column
+                        Column(
                             modifier = Modifier
-                                .padding(end = 16.dp)
-                                .align(Alignment.End),
-                            containerColor = if (isManualMode) MaterialTheme.colorScheme.primaryContainer 
-                                            else MaterialTheme.colorScheme.secondaryContainer,
-                            shape = RoundedCornerShape(16.dp)
+                                .fillMaxWidth()
+                                .padding(end = 16.dp),
+                            horizontalAlignment = Alignment.End
                         ) {
-                            Icon(
-                                imageVector = if (isManualMode) Icons.Default.TouchApp else Icons.Default.Explore,
-                                contentDescription = if (isManualMode) "Manual Mode" else "Sensor Mode",
-                                modifier = Modifier.size(24.dp)
-                            )
+                            // 1. Dual-purpose Reset Button (Google Maps style)
+                            val isZoomed = zoomFactor.floatValue > 1.05f
+                            // Determine if wandered: significant departure from horizon (pitch=0) or default azimuth (0)
+                            // Priority: Reset Zoom > Reset Horizon/Orientation
+                            val isWandered = isManualMode && (abs(manualPitch.doubleValue) > 2.0 || abs(manualAzimuth.doubleValue % 360.0) > 5.0)
+                            
+                            val showResetAction = isZoomed || isWandered
+                            
+                            SmallFloatingActionButton(
+                                onClick = { 
+                                    if (isZoomed) {
+                                        zoomFactor.floatValue = 1f 
+                                    } else if (isWandered) {
+                                        manualPitch.doubleValue = 0.0
+                                        manualAzimuth.doubleValue = 0.0 // Reset to North
+                                    }
+                                },
+                                containerColor = if (showResetAction) MaterialTheme.colorScheme.primaryContainer 
+                                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                contentColor = if (showResetAction) MaterialTheme.colorScheme.onPrimaryContainer 
+                                              else Color.White.copy(alpha = 0.5f),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isZoomed) Icons.Default.RestartAlt else Icons.Default.NearMe,
+                                    contentDescription = if (isZoomed) "Reset Zoom" else "Center Horizon",
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            // 2. Mode Switch Button
+                            SmallFloatingActionButton(
+                                onClick = {
+                                    if (!isManualMode) {
+                                        // Entering Manual Mode: Sync current sensor orientation to manual states
+                                        val o = FloatArray(3)
+                                        SensorManager.getOrientation(matrix, o)
+                                        manualAzimuth.doubleValue = (Math.toDegrees(o[0].toDouble()) + 360.0) % 360.0
+                                        manualPitch.doubleValue = -Math.toDegrees(o[1].toDouble())
+                                        unregisterSensors()
+                                    } else {
+                                        registerSensors()
+                                    }
+                                    isManualMode = !isManualMode
+                                },
+                                containerColor = if (isManualMode) MaterialTheme.colorScheme.primaryContainer 
+                                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                contentColor = if (isManualMode) MaterialTheme.colorScheme.onPrimaryContainer 
+                                              else Color.White,
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isManualMode) Icons.Default.TouchApp else Icons.Default.Explore,
+                                    contentDescription = if (isManualMode) "Manual Mode" else "Sensor Mode",
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(12.dp))
@@ -181,9 +230,6 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                         colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color.Transparent),
                         navigationIcon = {
                             IconButton(onClick = { finish() }) { Icon(Icons.Default.Close, "Close", tint = Color.White) }
-                        },
-                        actions = {
-                            IconButton(onClick = { zoomFactor.floatValue = 1f }) { Icon(Icons.Default.RestartAlt, "Reset", tint = Color.White) }
                         }
                     )
                 }
@@ -255,7 +301,7 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
-    fun SkyView(planets: List<PlanetSkyPosition>, markers: List<SkyMarker>, cardinalNames: List<String>, matrix: FloatArray, zoom: Float, onZoomChange: (Float) -> Unit) {
+    fun SkyView(planets: List<PlanetSkyPosition>, markers: List<SkyMarker>, cardinalNames: List<String>, matrix: FloatArray, zoom: Float, onZoomChange: (Float) -> Unit, onTap: () -> Unit) {
         val orientation = remember(matrix) {
             val o = FloatArray(3)
             SensorManager.getOrientation(matrix, o)
@@ -266,11 +312,8 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
         val devicePitch = -Math.toDegrees(orientation[1].toDouble())
         val deviceRoll = Math.toDegrees(orientation[2].toDouble()).toFloat()
 
-        var manualAzimuth by remember { mutableDoubleStateOf(0.0) }
-        var manualPitch by remember { mutableDoubleStateOf(0.0) }
-
-        val currentAzimuth = if (isManualMode) manualAzimuth else deviceAzimuth
-        val currentPitch = if (isManualMode) manualPitch else devicePitch
+        val currentAzimuth = if (isManualMode) manualAzimuth.doubleValue else deviceAzimuth
+        val currentPitch = if (isManualMode) manualPitch.doubleValue else devicePitch
         val currentRoll = if (isManualMode) 0f else deviceRoll
 
         val stars = remember { List(200) { Offset(Random.nextFloat(), Random.nextFloat()) } }
@@ -355,14 +398,20 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                 .fillMaxSize()
                 .onSizeChanged { canvasSize = it.toSize() }
                 .pointerInput(isManualMode) {
+                    detectTapGestures(
+                        onTap = { onTap() },
+                        onDoubleTap = { onZoomChange(1f) }
+                    )
+                }
+                .pointerInput(isManualMode) {
                     detectTransformGestures { _, pan, zoomChange, _ ->
                         val newZoom = (zoomFactor.floatValue * zoomChange).coerceIn(1.0f, 20.0f)
                         onZoomChange(newZoom)
                         if (isManualMode) {
                             val sensitivity = 0.15f / zoomFactor.floatValue
-                            manualAzimuth = (manualAzimuth - (pan.x * sensitivity)) % 360.0
-                            if (manualAzimuth < 0) manualAzimuth += 360.0
-                            manualPitch = (manualPitch + (pan.y * sensitivity)).coerceIn(-90.0, 90.0)
+                            manualAzimuth.doubleValue = (manualAzimuth.doubleValue - (pan.x * sensitivity)) % 360.0
+                            if (manualAzimuth.doubleValue < 0) manualAzimuth.doubleValue += 360.0
+                            manualPitch.doubleValue = (manualPitch.doubleValue + (pan.y * sensitivity)).coerceIn(-90.0, 90.0)
                         }
                     }
                 }
@@ -432,7 +481,7 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                                     }
                                     MarkerType.VEDIC_FIGURE -> {
                                         if (zoom > 1.5f && marker.name.isNotEmpty()) {
-                                            drawContext.canvas.nativeCanvas.drawText(marker.name, p.x, p.y - 50f, starLabelPaint.apply { textSize = 28f * sqrt(zoom); alpha = 200 })
+                                            drawContext.canvas.nativeCanvas.drawText(marker.name, p.x, p.y - 50f, starLabelPaint.apply { textSize = 28f * sqrt(zoom); alpha = 200 } )
                                         }
                                     }
                                     MarkerType.STAR_CLUSTER, MarkerType.VEDIC_STAR -> {
