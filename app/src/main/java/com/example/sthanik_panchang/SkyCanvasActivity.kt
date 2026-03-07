@@ -10,10 +10,15 @@ import android.os.Bundle
 import android.view.Surface
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -87,6 +92,7 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
             val panchangViewModel: PanchangViewModel = viewModel()
             val uiState by panchangViewModel.uiState.collectAsState()
             var isTimeTravelExpanded by remember { mutableStateOf(false) }
+            var isUiVisible by remember { mutableStateOf(true) }
             
             SthanikPanchangTheme {
                 val matrix by _rotationMatrix
@@ -100,9 +106,13 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                 Box(modifier = Modifier
                     .fillMaxSize()
                     .background(Color(0xFF00050A))
-                    .pointerInput(Unit) {
+                    .pointerInput(isTimeTravelExpanded) {
                         detectTapGestures {
-                            isTimeTravelExpanded = false
+                            if (isTimeTravelExpanded) {
+                                isTimeTravelExpanded = false
+                            } else {
+                                isUiVisible = !isUiVisible
+                            }
                         }
                     }) {
                     
@@ -119,7 +129,13 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                             matrix = matrix,
                             zoom = animatedZoom,
                             onZoomChange = { zoomFactor.floatValue = it },
-                            onTap = { isTimeTravelExpanded = false }
+                            onTap = {
+                                if (isTimeTravelExpanded) {
+                                    isTimeTravelExpanded = false
+                                } else {
+                                    isUiVisible = !isUiVisible
+                                }
+                            }
                         )
                     } else if (uiState.isLoading) {
                         CircularProgressIndicator(
@@ -136,102 +152,111 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                         zoneId
                     )
 
-                    // Bottom Controls Layout
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 16.dp)
+                    // Top UI - AppBar
+                    AnimatedVisibility(
+                        visible = isUiVisible,
+                        enter = fadeIn() + slideInVertically(initialOffsetY = { -it }),
+                        exit = fadeOut() + slideOutVertically(targetOffsetY = { -it })
                     ) {
-                        // Action Buttons Column
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(end = 16.dp),
-                            horizontalAlignment = Alignment.End
-                        ) {
-                            // 1. Dual-purpose Reset Button (Google Maps style)
-                            val isZoomed = zoomFactor.floatValue > 1.05f
-                            // Determine if wandered: significant departure from horizon (pitch=0) or default azimuth (0)
-                            // Priority: Reset Zoom > Reset Horizon/Orientation
-                            val isWandered = isManualMode && (abs(manualPitch.doubleValue) > 2.0 || abs(manualAzimuth.doubleValue % 360.0) > 5.0)
-                            
-                            val showResetAction = isZoomed || isWandered
-                            
-                            SmallFloatingActionButton(
-                                onClick = { 
-                                    if (isZoomed) {
-                                        zoomFactor.floatValue = 1f 
-                                    } else if (isWandered) {
-                                        manualPitch.doubleValue = 0.0
-                                        manualAzimuth.doubleValue = 0.0 // Reset to North
-                                    }
-                                },
-                                containerColor = if (showResetAction) MaterialTheme.colorScheme.primaryContainer 
-                                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                contentColor = if (showResetAction) MaterialTheme.colorScheme.onPrimaryContainer 
-                                              else Color.White.copy(alpha = 0.5f),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (isZoomed) Icons.Default.RestartAlt else Icons.Default.NearMe,
-                                    contentDescription = if (isZoomed) "Reset Zoom" else "Center Horizon",
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(12.dp))
-
-                            // 2. Mode Switch Button
-                            SmallFloatingActionButton(
-                                onClick = {
-                                    if (!isManualMode) {
-                                        // Entering Manual Mode: Sync current sensor orientation to manual states
-                                        val o = FloatArray(3)
-                                        SensorManager.getOrientation(matrix, o)
-                                        manualAzimuth.doubleValue = (Math.toDegrees(o[0].toDouble()) + 360.0) % 360.0
-                                        manualPitch.doubleValue = -Math.toDegrees(o[1].toDouble())
-                                        unregisterSensors()
-                                    } else {
-                                        registerSensors()
-                                    }
-                                    isManualMode = !isManualMode
-                                },
-                                containerColor = if (isManualMode) MaterialTheme.colorScheme.primaryContainer 
-                                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                contentColor = if (isManualMode) MaterialTheme.colorScheme.onPrimaryContainer 
-                                              else Color.White,
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (isManualMode) Icons.Default.TouchApp else Icons.Default.Explore,
-                                    contentDescription = if (isManualMode) "Manual Mode" else "Sensor Mode",
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        TimeControllerBar(
-                            currentDateTime = currentDateTime,
-                            zoneId = zoneId,
-                            isExpanded = isTimeTravelExpanded,
-                            onExpandToggle = { isTimeTravelExpanded = !isTimeTravelExpanded },
-                            onDateTimeChanged = { newTime ->
-                                val timestamp = newTime.atZone(zoneId).toInstant().toEpochMilli()
-                                panchangViewModel.updateSkyViewTime(timestamp)
+                        CenterAlignedTopAppBar(
+                            title = { Text("Sky View", style = MaterialTheme.typography.titleMedium, color = Color.White) },
+                            colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color.Transparent),
+                            navigationIcon = {
+                                IconButton(onClick = { finish() }) { Icon(Icons.Default.Close, "Close", tint = Color.White) }
                             }
                         )
                     }
 
-                    CenterAlignedTopAppBar(
-                        title = { Text("Sky View", style = MaterialTheme.typography.titleMedium, color = Color.White) },
-                        colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color.Transparent),
-                        navigationIcon = {
-                            IconButton(onClick = { finish() }) { Icon(Icons.Default.Close, "Close", tint = Color.White) }
+                    // Bottom UI - Buttons and Time Travel
+                    AnimatedVisibility(
+                        visible = isUiVisible,
+                        enter = fadeIn() + slideInVertically(initialOffsetY = { it }),
+                        exit = fadeOut() + slideOutVertically(targetOffsetY = { it }),
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 16.dp)
+                        ) {
+                            // Action Buttons Column
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(end = 16.dp),
+                                horizontalAlignment = Alignment.End
+                            ) {
+                                // 1. Reset Zoom / Center Button
+                                val isZoomed = zoomFactor.floatValue > 1.05f
+                                val isWandered = isManualMode && (abs(manualPitch.doubleValue) > 2.0 || abs(manualAzimuth.doubleValue % 360.0) > 5.0)
+                                val showResetAction = isZoomed || isWandered
+                                
+                                SmallFloatingActionButton(
+                                    onClick = { 
+                                        if (isZoomed) {
+                                            zoomFactor.floatValue = 1f 
+                                        } else if (isWandered) {
+                                            manualPitch.doubleValue = 0.0
+                                            manualAzimuth.doubleValue = 0.0
+                                        }
+                                    },
+                                    containerColor = if (showResetAction) MaterialTheme.colorScheme.primaryContainer 
+                                                    else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+                                    contentColor = if (showResetAction) MaterialTheme.colorScheme.onPrimaryContainer 
+                                                  else Color.White.copy(alpha = 0.6f),
+                                    shape = RoundedCornerShape(16.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isZoomed) Icons.Default.RestartAlt else Icons.Default.NearMe,
+                                        contentDescription = if (isZoomed) "Reset Zoom" else "Center Horizon",
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(12.dp))
+
+                                // 2. Mode Switch Button
+                                SmallFloatingActionButton(
+                                    onClick = {
+                                        if (!isManualMode) {
+                                            val o = FloatArray(3)
+                                            SensorManager.getOrientation(matrix, o)
+                                            manualAzimuth.doubleValue = (Math.toDegrees(o[0].toDouble()) + 360.0) % 360.0
+                                            manualPitch.doubleValue = -Math.toDegrees(o[1].toDouble())
+                                            unregisterSensors()
+                                        } else {
+                                            registerSensors()
+                                        }
+                                        isManualMode = !isManualMode
+                                    },
+                                    containerColor = if (isManualMode) MaterialTheme.colorScheme.primaryContainer 
+                                                    else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+                                    contentColor = if (isManualMode) MaterialTheme.colorScheme.onPrimaryContainer 
+                                                  else Color.White,
+                                    shape = RoundedCornerShape(16.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isManualMode) Icons.Default.TouchApp else Icons.Default.Explore,
+                                        contentDescription = if (isManualMode) "Manual Mode" else "Sensor Mode",
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            TimeControllerBar(
+                                currentDateTime = currentDateTime,
+                                zoneId = zoneId,
+                                isExpanded = isTimeTravelExpanded,
+                                onExpandToggle = { isTimeTravelExpanded = !isTimeTravelExpanded },
+                                onDateTimeChanged = { newTime ->
+                                    val timestamp = newTime.atZone(zoneId).toInstant().toEpochMilli()
+                                    panchangViewModel.updateSkyViewTime(timestamp)
+                                }
+                            )
                         }
-                    )
+                    }
                 }
             }
         }
@@ -397,7 +422,7 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
             Canvas(modifier = Modifier
                 .fillMaxSize()
                 .onSizeChanged { canvasSize = it.toSize() }
-                .pointerInput(isManualMode) {
+                .pointerInput(Unit) {
                     detectTapGestures(
                         onTap = { onTap() },
                         onDoubleTap = { onZoomChange(1f) }
