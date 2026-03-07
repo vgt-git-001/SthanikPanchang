@@ -12,7 +12,11 @@ data class PlanetSkyPosition(
     val azimuth: Double,   // 0 to 360 (North is 0, East is 90)
     val elevation: Double,  // -90 to 90 (Horizon is 0)
     val phase: Double = 0.5, // 0.0 (New) -> 0.5 (Full) -> 1.0 (New)
-    val phaseAngle: Double = 0.0 // Position angle of the bright limb
+    val phaseAngle: Double = 0.0, // Position angle of the bright limb
+    // Unit sphere coordinates (x=East, y=Up, z=South)
+    val x: Float = 0f,
+    val y: Float = 0f,
+    val z: Float = 0f
 ) : Parcelable
 
 @Serializable
@@ -24,7 +28,14 @@ data class SkyMarker(
     val azEnd: Double,
     val elEnd: Double,
     val type: MarkerType,
-    val id: Int = -1
+    val id: Int = -1,
+    // Unit sphere coordinates
+    val xStart: Float = 0f,
+    val yStart: Float = 0f,
+    val zStart: Float = 0f,
+    val xEnd: Float = 0f,
+    val yEnd: Float = 0f,
+    val zEnd: Float = 0f
 ) : Parcelable
 
 @Serializable

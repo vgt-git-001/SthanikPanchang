@@ -330,6 +330,15 @@ class PanchangCalculator(private val swe: SwissEph) {
         )
     }
 
+    private fun azElToUnitVector(az: Double, el: Double): FloatArray {
+        val radAz = Math.toRadians(az)
+        val radEl = Math.toRadians(el)
+        val x = cos(radEl) * sin(radAz)
+        val y = sin(radEl)
+        val z = cos(radEl) * cos(radAz)
+        return floatArrayOf(x.toFloat(), y.toFloat(), z.toFloat())
+    }
+
     private fun formatDuration(durationJd: Double): String {
         val totalMinutes = (durationJd * 1440.0).roundToInt()
         val hours = totalMinutes / 60
@@ -744,14 +753,18 @@ class PanchangCalculator(private val swe: SwissEph) {
                 phaseAngle = attr[4] // Position angle of the bright limb
             }
 
+            val az = (xout[0] + 180.0) % 360.0
+            val el = xout[1]
+            val vec = azElToUnitVector(az, el)
+
             PlanetSkyPosition(
                 id = pid,
                 name = localizer.getPlanetName(pid),
-                // Normalize azimuth: 0=North, 90=East, 180=South, 270=West
-                azimuth = (xout[0] + 180.0) % 360.0,
-                elevation = xout[1],
+                azimuth = az,
+                elevation = el,
                 phase = phase,
-                phaseAngle = phaseAngle
+                phaseAngle = phaseAngle,
+                x = vec[0], y = vec[1], z = vec[2]
             )
         }
     }
@@ -775,7 +788,11 @@ class PanchangCalculator(private val swe: SwissEph) {
                 swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
                 val az = (xout[0] + 180.0) % 360.0; val el = xout[1]
                 if (hasPrev) {
-                    markers.add(SkyMarker("", prevAz, prevEl, az, el, MarkerType.RASHI_BOUNDARY))
+                    val vecS = azElToUnitVector(prevAz, prevEl)
+                    val vecE = azElToUnitVector(az, el)
+                    markers.add(SkyMarker("", prevAz, prevEl, az, el, MarkerType.RASHI_BOUNDARY, 
+                        xStart = vecS[0], yStart = vecS[1], zStart = vecS[2],
+                        xEnd = vecE[0], yEnd = vecE[1], zEnd = vecE[2]))
                 }
                 prevAz = az; prevEl = el; hasPrev = true
             }
@@ -787,7 +804,9 @@ class PanchangCalculator(private val swe: SwissEph) {
             xin[0] = midLon; xin[1] = 2.5; xin[2] = 1.0
             swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
             val az = (xout[0] + 180.0) % 360.0; val el = xout[1]
-            markers.add(SkyMarker(localizer.getRashiName(i + 1), az, el, az, el, MarkerType.RASHI_LABEL))
+            val vec = azElToUnitVector(az, el)
+            markers.add(SkyMarker(localizer.getRashiName(i + 1), az, el, az, el, MarkerType.RASHI_LABEL,
+                xStart = vec[0], yStart = vec[1], zStart = vec[2]))
         }
 
         // 3. Nakshatra Dividers - Adjusted for Ayanamsha
@@ -799,7 +818,11 @@ class PanchangCalculator(private val swe: SwissEph) {
                 swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
                 val az = (xout[0] + 180.0) % 360.0; val el = xout[1]
                 if (hasPrev) {
-                    markers.add(SkyMarker("", prevAz, prevEl, az, el, MarkerType.NAKSHATRA_DIVIDER))
+                    val vecS = azElToUnitVector(prevAz, prevEl)
+                    val vecE = azElToUnitVector(az, el)
+                    markers.add(SkyMarker("", prevAz, prevEl, az, el, MarkerType.NAKSHATRA_DIVIDER,
+                        xStart = vecS[0], yStart = vecS[1], zStart = vecS[2],
+                        xEnd = vecE[0], yEnd = vecE[1], zEnd = vecE[2]))
                 }
                 prevAz = az; prevEl = el; hasPrev = true
             }
@@ -811,7 +834,9 @@ class PanchangCalculator(private val swe: SwissEph) {
             xin[0] = midLon; xin[1] = 1.5; xin[2] = 1.0
             swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
             val az = (xout[0] + 180.0) % 360.0; val el = xout[1]
-            markers.add(SkyMarker(localizer.getNakshatraName(i + 1), az, el, az, el, MarkerType.NAKSHATRA_LABEL))
+            val vec = azElToUnitVector(az, el)
+            markers.add(SkyMarker(localizer.getNakshatraName(i + 1), az, el, az, el, MarkerType.NAKSHATRA_LABEL,
+                xStart = vec[0], yStart = vec[1], zStart = vec[2]))
         }
 
         // 5. Nakshatra Star Clusters (Yogataras)
@@ -820,106 +845,60 @@ class PanchangCalculator(private val swe: SwissEph) {
             val localizedName = localizer.getNakshatraName(index + 1)
 
             if (starId == "Krittika") {
-                // Pleiades shape using relative offsets (degrees)
-                // RA offset must be divided by 15 to convert degrees to hours
-                val offsets = listOf(
-                    0.0 to 0.0,      // Alcyone (Anchor/Label)
-                    -0.10 to 0.05,   // Maia
-                    0.12 to 0.04,    // Electra
-                    -0.18 to 0.12,   // Taygeta
-                    0.05 to -0.10,   // Merope
-                    -0.08 to -0.05,  // Celaeno
-                    0.15 to -0.02    // Sterope
-                )
-
+                val offsets = listOf(0.0 to 0.0, -0.10 to 0.05, 0.12 to 0.04, -0.18 to 0.12, 0.05 to -0.10, -0.08 to -0.05, 0.15 to -0.02)
                 offsets.forEachIndexed { i, (dRaDeg, dDec) ->
-                    val azEl = raDecToAzEl(
-                        star.first + (dRaDeg / 15.0),
-                        star.second + dDec,
-                        jd,
-                        location
-                    )
-
-                    markers.add(SkyMarker(
-                        // Only label the first star (Alcyone) to avoid text clutter
-                        name = if (i == 0) localizedName else "",
-                        azStart = azEl.first,
-                        elStart = azEl.second,
-                        azEnd = 0.0,
-                        elEnd = 0.0,
-                        type = MarkerType.STAR_CLUSTER,
-                        id = index + 1
-                    ))
+                    val azEl = raDecToAzEl(star.first + (dRaDeg / 15.0), star.second + dDec, jd, location)
+                    val vec = azElToUnitVector(azEl.first, azEl.second)
+                    markers.add(SkyMarker(if (i == 0) localizedName else "", azEl.first, azEl.second, 0.0, 0.0, MarkerType.STAR_CLUSTER, index + 1,
+                        xStart = vec[0], yStart = vec[1], zStart = vec[2]))
                 }
             } else {
                 val azEl = raDecToAzEl(star.first, star.second, jd, location)
-                markers.add(SkyMarker(localizedName, azEl.first, azEl.second, 0.0, 0.0, MarkerType.STAR_CLUSTER, id = index + 1))
+                val vec = azElToUnitVector(azEl.first, azEl.second)
+                markers.add(SkyMarker(localizedName, azEl.first, azEl.second, 0.0, 0.0, MarkerType.STAR_CLUSTER, index + 1,
+                    xStart = vec[0], yStart = vec[1], zStart = vec[2]))
             }
         }
 
-        // 6. Single Stars (Indices 0..14, 20..21)
+        // 6. Single Stars
         singleVedicStarIds.forEachIndexed { index, starId ->
             val star = starCatalog[starId] ?: return@forEachIndexed
             val azEl = raDecToAzEl(star.first, star.second, jd, location)
-            markers.add(SkyMarker(
-                id = index,
-                name = localizer.getVedicStarName(index),
-                azStart = azEl.first,
-                elStart = azEl.second,
-                azEnd = 0.0,
-                elEnd = 0.0,
-                type = MarkerType.VEDIC_STAR
-            ))
+            val vec = azElToUnitVector(azEl.first, azEl.second)
+            markers.add(SkyMarker(localizer.getVedicStarName(index), azEl.first, azEl.second, 0.0, 0.0, MarkerType.VEDIC_STAR, index,
+                xStart = vec[0], yStart = vec[1], zStart = vec[2]))
         }
 
         // Shveta-tara (20)
         listOf("Deneb" to 20).forEach { (starId, index) ->
             starCatalog[starId]?.let { star ->
                 val azEl = raDecToAzEl(star.first, star.second, jd, location)
-                markers.add(SkyMarker(
-                    name = localizer.getVedicStarName(index),
-                    azStart = azEl.first,
-                    elStart = azEl.second,
-                    azEnd = 0.0,
-                    elEnd = 0.0,
-                    type = MarkerType.VEDIC_STAR,
-                    id = index
-                ))
+                val vec = azElToUnitVector(azEl.first, azEl.second)
+                markers.add(SkyMarker(localizer.getVedicStarName(index), azEl.first, azEl.second, 0.0, 0.0, MarkerType.VEDIC_STAR, index,
+                    xStart = vec[0], yStart = vec[1], zStart = vec[2]))
             }
         }
 
-        // 7. Figures (Indices 15..19 and 22)
+        // 7. Figures
         vedicFigures.forEach { figure ->
             figure.lines.forEach { (startName, endName) ->
                 val startCoords = starCatalog[startName] ?: return@forEach
                 val endCoords = starCatalog[endName] ?: return@forEach
-                
                 val startAzEl = raDecToAzEl(startCoords.first, startCoords.second, jd, location)
                 val endAzEl = raDecToAzEl(endCoords.first, endCoords.second, jd, location)
-                
-                markers.add(SkyMarker(
-                    id = figure.nameIndex,
-                    name = if (startName == figure.lines[0].first) localizer.getVedicStarName(figure.nameIndex) else "",
-                    azStart = startAzEl.first,
-                    elStart = startAzEl.second,
-                    azEnd = endAzEl.first,
-                    elEnd = endAzEl.second,
-                    type = MarkerType.VEDIC_FIGURE
-                ))
+                val vecS = azElToUnitVector(startAzEl.first, startAzEl.second)
+                val vecE = azElToUnitVector(endAzEl.first, endAzEl.second)
+                markers.add(SkyMarker(if (startName == figure.lines[0].first) localizer.getVedicStarName(figure.nameIndex) else "", startAzEl.first, startAzEl.second, endAzEl.first, endAzEl.second, MarkerType.VEDIC_FIGURE, figure.nameIndex,
+                    xStart = vecS[0], yStart = vecS[1], zStart = vecS[2],
+                    xEnd = vecE[0], yEnd = vecE[1], zEnd = vecE[2]))
             }
         }
 
-        // 8. Vishnu-pada (Galactic Center) - Index 21
+        // 8. Vishnu-pada
         val gcAzEl = raDecToAzEl(17.76, -29.01, jd, location)
-        markers.add(SkyMarker(
-            id = 22,
-            name = localizer.getVedicStarName(21),
-            azStart = gcAzEl.first,
-            elStart = gcAzEl.second,
-            azEnd = 0.0,
-            elEnd = 0.0,
-            type = MarkerType.SPECIAL_MARKER
-        ))
+        val vecGC = azElToUnitVector(gcAzEl.first, gcAzEl.second)
+        markers.add(SkyMarker(localizer.getVedicStarName(21), gcAzEl.first, gcAzEl.second, 0.0, 0.0, MarkerType.SPECIAL_MARKER, 22,
+            xStart = vecGC[0], yStart = vecGC[1], zStart = vecGC[2]))
 
         // 9. Ecliptic Line
         for (i in 0 until 360 step 5) {
@@ -928,36 +907,42 @@ class PanchangCalculator(private val swe: SwissEph) {
             val azS = (xout[0] + 180.0) % 360.0; val elS = xout[1]
             xin[0] = (i + 5).toDouble()
             swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
-            markers.add(SkyMarker("", azS, elS, (xout[0] + 180.0) % 360.0, xout[1], MarkerType.ECLIPTIC_LINE))
+            val azE = (xout[0] + 180.0) % 360.0; val elE = xout[1]
+            val vecS = azElToUnitVector(azS, elS); val vecE = azElToUnitVector(azE, elE)
+            markers.add(SkyMarker("", azS, elS, azE, elE, MarkerType.ECLIPTIC_LINE,
+                xStart = vecS[0], yStart = vecS[1], zStart = vecS[2],
+                xEnd = vecE[0], yEnd = vecE[1], zEnd = vecE[2]))
         }
 
         // 10. Lunar Orbit
         val nodePos = DoubleArray(6)
         swe.swe_calc_ut(jd, SweConst.SE_TRUE_NODE, SweConst.SEFLG_SWIEPH, nodePos, serr)
-        val nodeLon = nodePos[0]
-        val inclination = 5.145
-
+        val nodeLon = nodePos[0]; val inc = 5.145
         for (i in 0 until 360 step 5) {
             val u = i.toDouble() - nodeLon
-            val lon = (nodeLon + atan2(sin(u * PI / 180.0) * cos(inclination * PI / 180.0), cos(u * PI / 180.0)).let { it * 180.0 / PI } + 360.0) % 360.0
-            val lat = asin(sin(u * PI / 180.0) * sin(inclination * PI / 180.0)) * 180.0 / PI
-            
+            val lon = (nodeLon + atan2(sin(u * PI / 180.0) * cos(inc * PI / 180.0), cos(u * PI / 180.0)).let { it * 180.0 / PI } + 360.0) % 360.0
+            val lat = asin(sin(u * PI / 180.0) * sin(inc * PI / 180.0)) * 180.0 / PI
             xin[0] = lon; xin[1] = lat; xin[2] = 1.0
             swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
             val azS = (xout[0] + 180.0) % 360.0; val elS = xout[1]
-
             val uNext = (i + 5.0) - nodeLon
-            val lonNext = (nodeLon + atan2(sin(uNext * PI / 180.0) * cos(inclination * PI / 180.0), cos(uNext * PI / 180.0)).let { it * 180.0 / PI } + 360.0) % 360.0
-            val latNext = asin(sin(uNext * PI / 180.0) * sin(inclination * PI / 180.0)) * 180.0 / PI
-            
+            val lonNext = (nodeLon + atan2(sin(uNext * PI / 180.0) * cos(inc * PI / 180.0), cos(uNext * PI / 180.0)).let { it * 180.0 / PI } + 360.0) % 360.0
+            val latNext = asin(sin(uNext * PI / 180.0) * sin(inc * PI / 180.0)) * 180.0 / PI
             xin[0] = lonNext; xin[1] = latNext
             swe.swe_azalt(jd, SweConst.SE_ECL2HOR, observer, 0.0, 0.0, xin, xout)
-            markers.add(SkyMarker("", azS, elS, (xout[0] + 180.0) % 360.0, xout[1], MarkerType.LUNAR_ORBIT))
+            val azE = (xout[0] + 180.0) % 360.0; val elE = xout[1]
+            val vecS = azElToUnitVector(azS, elS); val vecE = azElToUnitVector(azE, elE)
+            markers.add(SkyMarker("", azS, elS, azE, elE, MarkerType.LUNAR_ORBIT,
+                xStart = vecS[0], yStart = vecS[1], zStart = vecS[2],
+                xEnd = vecE[0], yEnd = vecE[1], zEnd = vecE[2]))
         }
 
         // 11. Zenith and Nadir
-        markers.add(SkyMarker(localizer.labels.zenith, 0.0, 90.0, 0.0, 90.0, MarkerType.ZENITH))
-        markers.add(SkyMarker(localizer.labels.nadir, 0.0, -90.0, 0.0, -90.0, MarkerType.NADIR))
+        val vecZ = azElToUnitVector(0.0, 90.0); val vecN = azElToUnitVector(0.0, -90.0)
+        markers.add(SkyMarker(localizer.labels.zenith, 0.0, 90.0, 0.0, 90.0, MarkerType.ZENITH,
+            xStart = vecZ[0], yStart = vecZ[1], zStart = vecZ[2]))
+        markers.add(SkyMarker(localizer.labels.nadir, 0.0, -90.0, 0.0, -90.0, MarkerType.NADIR,
+            xStart = vecN[0], yStart = vecN[1], zStart = vecN[2]))
 
         return markers
     }

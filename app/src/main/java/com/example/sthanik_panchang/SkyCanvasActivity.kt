@@ -10,12 +10,16 @@ import android.os.Bundle
 import android.view.Surface
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -66,6 +70,7 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
     private val zoomFactor = mutableFloatStateOf(1f)
     private var isManualMode by mutableStateOf(false)
 
+    @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         sensorManager = getSystemService(SENSOR_SERVICE) as SensorManager
@@ -77,6 +82,7 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
         setContent {
             val panchangViewModel: PanchangViewModel = viewModel()
             val uiState by panchangViewModel.uiState.collectAsState()
+            var isTimeTravelExpanded by remember { mutableStateOf(false) }
             
             SthanikPanchangTheme {
                 val matrix by _rotationMatrix
@@ -89,7 +95,12 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
 
                 Box(modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xFF00050A))) {
+                    .background(Color(0xFF00050A))
+                    .pointerInput(Unit) {
+                        detectTapGestures {
+                            isTimeTravelExpanded = false
+                        }
+                    }) {
                     
                     val skyData = uiState.skyViewData
                     val planets = skyData?.planetSkyPositions ?: uiState.selectedPanchang?.planetSkyPositions ?: uiState.todayPanchang?.planetSkyPositions
@@ -120,16 +131,61 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                         zoneId
                     )
 
-                    Box(modifier = Modifier.align(Alignment.BottomCenter)) {
+                    // Bottom Controls Layout
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 16.dp)
+                    ) {
+                        // Mode Switch Button (Icons only)
+                        SmallFloatingActionButton(
+                            onClick = {
+                                if (!isManualMode) {
+                                    unregisterSensors()
+                                } else {
+                                    registerSensors()
+                                }
+                                isManualMode = !isManualMode
+                            },
+                            modifier = Modifier
+                                .padding(end = 16.dp)
+                                .align(Alignment.End),
+                            containerColor = if (isManualMode) MaterialTheme.colorScheme.primaryContainer 
+                                            else MaterialTheme.colorScheme.secondaryContainer,
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isManualMode) Icons.Default.TouchApp else Icons.Default.Explore,
+                                contentDescription = if (isManualMode) "Manual Mode" else "Sensor Mode",
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
                         TimeControllerBar(
                             currentDateTime = currentDateTime,
                             zoneId = zoneId,
+                            isExpanded = isTimeTravelExpanded,
+                            onExpandToggle = { isTimeTravelExpanded = !isTimeTravelExpanded },
                             onDateTimeChanged = { newTime ->
                                 val timestamp = newTime.atZone(zoneId).toInstant().toEpochMilli()
                                 panchangViewModel.updateSkyViewTime(timestamp)
                             }
                         )
                     }
+
+                    CenterAlignedTopAppBar(
+                        title = { Text("Sky View", style = MaterialTheme.typography.titleMedium, color = Color.White) },
+                        colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color.Transparent),
+                        navigationIcon = {
+                            IconButton(onClick = { finish() }) { Icon(Icons.Default.Close, "Close", tint = Color.White) }
+                        },
+                        actions = {
+                            IconButton(onClick = { zoomFactor.floatValue = 1f }) { Icon(Icons.Default.RestartAlt, "Reset", tint = Color.White) }
+                        }
+                    )
                 }
             }
         }
@@ -440,29 +496,6 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
             ) { }
 
             Box(Modifier.size(6.dp).align(Alignment.Center).background(Color.White.copy(0.15f)))
-
-            CenterAlignedTopAppBar(
-                title = { Text("Sky View", style = MaterialTheme.typography.titleMedium, color = Color.White) },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color.Transparent),
-                navigationIcon = {
-                    IconButton(onClick = { finish() }) { Icon(Icons.Default.Close, "Close", tint = Color.White) }
-                },
-                actions = {
-                    IconButton(onClick = { onZoomChange(1f) }) { Icon(Icons.Default.RestartAlt, "Reset", tint = Color.White) }
-                }
-            )
-
-            ExtendedFloatingActionButton(
-                onClick = {
-                    if (!isManualMode) { manualAzimuth = deviceAzimuth; manualPitch = devicePitch; unregisterSensors() } 
-                    else { registerSensors() }
-                    isManualMode = !isManualMode
-                },
-                modifier = Modifier.padding(16.dp).align(Alignment.BottomEnd),
-                containerColor = if (isManualMode) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
-                icon = { Icon(if (isManualMode) Icons.Default.TouchApp else Icons.Default.Explore, null) },
-                text = { Text(if (isManualMode) "Manual Mode" else "Device Sensor") }
-            )
         }
     }
 
@@ -494,6 +527,8 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
     fun TimeControllerBar(
         currentDateTime: LocalDateTime,
         zoneId: ZoneId,
+        isExpanded: Boolean,
+        onExpandToggle: () -> Unit,
         onDateTimeChanged: (LocalDateTime) -> Unit
     ) {
         var sliderValue by remember(currentDateTime) { 
@@ -503,42 +538,81 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
         var previewTime by remember(currentDateTime) { mutableStateOf(currentDateTime) }
 
         Surface(
-            modifier = Modifier.fillMaxWidth().padding(16.dp).padding(bottom = 80.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .animateContentSize()
+                .clickable { onExpandToggle() },
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
             tonalElevation = 4.dp
         ) {
-            Column(modifier = Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                modifier = Modifier.padding(12.dp), 
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                // 1. Date/Time Row (Always visible)
                 Text(
                     text = previewTime.format(DateTimeFormatter.ofPattern("dd MMM yyyy  HH:mm")),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                Spacer(modifier = Modifier.height(8.dp))
+                if (isExpanded) {
+                    Spacer(modifier = Modifier.height(12.dp))
 
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { onDateTimeChanged(currentDateTime.minusDays(1)) }) { Icon(Icons.Default.KeyboardDoubleArrowLeft, "Prev Day") }
-                    IconButton(onClick = { onDateTimeChanged(currentDateTime.minusHours(1)) }) { Icon(Icons.Default.ChevronLeft, "Prev Hour") }
-                    FilledTonalIconButton(onClick = { onDateTimeChanged(LocalDateTime.now(zoneId)) }) { Icon(Icons.Default.Update, "Now") }
-                    IconButton(onClick = { onDateTimeChanged(currentDateTime.plusHours(1)) }) { Icon(Icons.Default.ChevronRight, "Next Hour") }
-                    IconButton(onClick = { onDateTimeChanged(currentDateTime.plusDays(1)) }) { Icon(Icons.Default.KeyboardDoubleArrowRight, "Next Day") }
+                    // 2. Step Controls (White arrow markers)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(), 
+                        horizontalArrangement = Arrangement.SpaceEvenly, 
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = { onDateTimeChanged(currentDateTime.minusDays(1)) }) { 
+                            Icon(Icons.Default.KeyboardDoubleArrowLeft, "Prev Day", tint = Color.White) 
+                        }
+                        IconButton(onClick = { onDateTimeChanged(currentDateTime.minusHours(1)) }) { 
+                            Icon(Icons.Default.ChevronLeft, "Prev Hour", tint = Color.White) 
+                        }
+                        
+                        FilledTonalIconButton(
+                            onClick = { onDateTimeChanged(LocalDateTime.now(zoneId)) },
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer
+                            )
+                        ) { 
+                            Icon(Icons.Default.Update, "Now", tint = Color.White) 
+                        }
+
+                        IconButton(onClick = { onDateTimeChanged(currentDateTime.plusHours(1)) }) { 
+                            Icon(Icons.Default.ChevronRight, "Next Hour", tint = Color.White) 
+                        }
+                        IconButton(onClick = { onDateTimeChanged(currentDateTime.plusDays(1)) }) { 
+                            Icon(Icons.Default.KeyboardDoubleArrowRight, "Next Day", tint = Color.White) 
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // 3. Scrubber Slider
+                    Slider(
+                        value = sliderValue,
+                        onValueChange = { newValue ->
+                            sliderValue = newValue
+                            val totalMinutes = newValue.toInt()
+                            previewTime = currentDateTime.withHour(totalMinutes / 60).withMinute(totalMinutes % 60)
+                        },
+                        onValueChangeFinished = {
+                            onDateTimeChanged(previewTime)
+                        },
+                        valueRange = 0f..1439f,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        colors = SliderDefaults.colors(
+                            thumbColor = Color.White,
+                            activeTrackColor = Color.White,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.3f)
+                        )
+                    )
                 }
-
-                Slider(
-                    value = sliderValue,
-                    onValueChange = { newValue ->
-                        sliderValue = newValue
-                        val totalMinutes = newValue.toInt()
-                        previewTime = currentDateTime.withHour(totalMinutes / 60).withMinute(totalMinutes % 60)
-                    },
-                    onValueChangeFinished = {
-                        onDateTimeChanged(previewTime)
-                    },
-                    valueRange = 0f..1439f,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    colors = SliderDefaults.colors(thumbColor = MaterialTheme.colorScheme.primary, activeTrackColor = MaterialTheme.colorScheme.primary)
-                )
             }
         }
     }
