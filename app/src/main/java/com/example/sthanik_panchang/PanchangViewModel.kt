@@ -47,6 +47,8 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
     private var lastCalculationDate: Long = 0
     
     private var panchangCalculationJob: Job? = null
+    private var skyCalculationJob: Job? = null
+    private val calculator = PanchangCalculator(swe)
 
     init {
         // Initialize Ephemeris Files
@@ -209,6 +211,27 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun updateSkyViewTime(timestamp: Long) {
+        _uiState.update { it.copy(selectedDate = timestamp) }
+        val location = uiState.value.location ?: return
+        val prefs = uiState.value.preferences
+        
+        skyCalculationJob?.cancel()
+        skyCalculationJob = viewModelScope.launch(Dispatchers.Default) {
+            try {
+                val localizer = LocalizerFactory.getLocalizer(prefs.languageScript, getApplication())
+                val skyData = synchronized(swe) {
+                    calculator.calculateSkyOnly(timestamp, location, localizer)
+                }
+                withContext(Dispatchers.Main) {
+                    _uiState.update { it.copy(skyViewData = skyData) }
+                }
+            } catch (e: Exception) {
+                Log.e("PanchangViewModel", "Sky calculation error: ${e.message}")
+            }
+        }
+    }
+
     private fun calculatePanchang(
         locationData: LocationData, 
         prefs: AppPreferences, 
@@ -235,7 +258,6 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
                         AyanamsaType.LAHIRI_CHITRA -> SweConst.SE_SIDM_LAHIRI
                     }
                     swe.swe_set_sid_mode(iflag, 0.0, 0.0)
-                    val calculator = PanchangCalculator(swe)
                     
                     todayPanchang = calculator.calculate(now, validatedLocation, prefs, localizer)
 
@@ -261,6 +283,11 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
                             todayPanchang = todayPanchang,
                             selectedPanchang = selectedPanchang,
                             selectedDate = selectedTimestamp,
+                            skyViewData = SkyViewData(
+                                planetSkyPositions = selectedPanchang.planetSkyPositions,
+                                skyMarkers = selectedPanchang.skyMarkers,
+                                cardinalPoints = selectedPanchang.cardinalPoints
+                            ),
                             error = null
                         )
                     }
@@ -396,6 +423,7 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
         locationManager.stopLocationUpdates()
         refreshJob?.cancel()
         panchangCalculationJob?.cancel()
+        skyCalculationJob?.cancel()
         synchronized(swe) { swe.swe_close() }
     }
 }

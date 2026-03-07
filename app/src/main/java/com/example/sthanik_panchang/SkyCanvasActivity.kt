@@ -87,37 +87,51 @@ class SkyCanvasActivity : ComponentActivity(), SensorEventListener {
                     label = "zoom"
                 )
 
-                val selectedPanchang = uiState.selectedPanchang
-                if (selectedPanchang != null) {
-                    Box(modifier = Modifier.fillMaxSize()) {
+                // 1. Always show the dark background immediately
+                Box(modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFF00050A))) {
+                    
+                    // 2. Use SkyViewData if available, otherwise fallback to existing Panchang data
+                    val skyData = uiState.skyViewData
+                    val planets = skyData?.planetSkyPositions ?: uiState.selectedPanchang?.planetSkyPositions ?: uiState.todayPanchang?.planetSkyPositions
+                    val markers = skyData?.skyMarkers ?: uiState.selectedPanchang?.skyMarkers ?: uiState.todayPanchang?.skyMarkers
+                    val cardinalNames = skyData?.cardinalPoints ?: uiState.selectedPanchang?.cardinalPoints ?: uiState.todayPanchang?.cardinalPoints ?: emptyList()
+
+                    if (planets != null && markers != null) {
                         SkyView(
-                            planets = selectedPanchang.planetSkyPositions,
-                            markers = selectedPanchang.skyMarkers,
-                            cardinalNames = selectedPanchang.cardinalPoints,
+                            planets = planets,
+                            markers = markers,
+                            cardinalNames = cardinalNames,
                             matrix = matrix,
                             zoom = animatedZoom,
                             onZoomChange = { zoomFactor.floatValue = it }
                         )
-
-                        val zoneId = remember(uiState.location?.timezoneId) {
-                            ZoneId.of(uiState.location?.timezoneId ?: "Asia/Kolkata")
-                        }
-                        val currentDateTime = LocalDateTime.ofInstant(
-                            Instant.ofEpochMilli(uiState.selectedDate), 
-                            zoneId
+                    } else if (uiState.isLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.align(Alignment.Center),
+                            color = MaterialTheme.colorScheme.primary
                         )
+                    }
 
-                        Box(modifier = Modifier.align(Alignment.BottomCenter)) {
-                            TimeControllerBar(
-                                currentDateTime = currentDateTime,
-                                zoneId = zoneId,
-                                onDateTimeChanged = { newTime ->
-                                    panchangViewModel.updateSelectedDateTime(
-                                        newTime.atZone(zoneId).toInstant().toEpochMilli()
-                                    )
-                                }
-                            )
-                        }
+                    val zoneId = remember(uiState.location?.timezoneId) {
+                        ZoneId.of(uiState.location?.timezoneId ?: "Asia/Kolkata")
+                    }
+                    val currentDateTime = LocalDateTime.ofInstant(
+                        Instant.ofEpochMilli(uiState.selectedDate), 
+                        zoneId
+                    )
+
+                    Box(modifier = Modifier.align(Alignment.BottomCenter)) {
+                        TimeControllerBar(
+                            currentDateTime = currentDateTime,
+                            zoneId = zoneId,
+                            onDateTimeChanged = { newTime ->
+                                val timestamp = newTime.atZone(zoneId).toInstant().toEpochMilli()
+                                // Use the lightweight update for scrubbing
+                                panchangViewModel.updateSkyViewTime(timestamp)
+                            }
+                        )
                     }
                 }
             }

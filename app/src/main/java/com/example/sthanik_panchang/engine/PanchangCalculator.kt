@@ -1,21 +1,7 @@
 package com.example.sthanik_panchang.engine
 
 import com.example.sthanik_panchang.localization.PanchangLocalizer
-import com.example.sthanik_panchang.model.AppPreferences
-import com.example.sthanik_panchang.model.LocationData
-import com.example.sthanik_panchang.model.LunarMonthSystem
-import com.example.sthanik_panchang.model.MarkerType
-import com.example.sthanik_panchang.model.Muhurta
-import com.example.sthanik_panchang.model.PanchangElement
-import com.example.sthanik_panchang.model.PlanetPosition
-import com.example.sthanik_panchang.model.PlanetSkyPosition
-import com.example.sthanik_panchang.model.PlanetTransit
-import com.example.sthanik_panchang.model.SkyMarker
-import com.example.sthanik_panchang.model.SthanikPanchang
-import com.example.sthanik_panchang.model.TimeWindow
-import com.example.sthanik_panchang.model.VedicTime
-import com.example.sthanik_panchang.model.YearSystem
-import com.example.sthanik_panchang.model.Prahara
+import com.example.sthanik_panchang.model.*
 import swisseph.SwissEph
 import swisseph.SweConst
 import swisseph.DblObj
@@ -332,6 +318,15 @@ class PanchangCalculator(private val swe: SwissEph) {
             cardinalPoints = (0..7).map { localizer.getCardinalName(it) },
             labels = localizer.labels,
             isCalculated = true
+        )
+    }
+
+    fun calculateSkyOnly(timestamp: Long, location: LocationData, localizer: PanchangLocalizer): SkyViewData {
+        val jd = unixTimestampToJd(timestamp)
+        return SkyViewData(
+            planetSkyPositions = calculatePlanetSkyPositions(jd, location, localizer),
+            skyMarkers = calculateSkyMarkers(jd, location, localizer),
+            cardinalPoints = (0..7).map { localizer.getCardinalName(it) }
         )
     }
 

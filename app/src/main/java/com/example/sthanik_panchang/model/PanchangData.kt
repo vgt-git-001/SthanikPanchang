@@ -89,6 +89,14 @@ data class VedicTime(
 
 @Serializable
 @Parcelize
+data class SkyViewData(
+    val planetSkyPositions: List<PlanetSkyPosition> = emptyList(),
+    val skyMarkers: List<SkyMarker> = emptyList(),
+    val cardinalPoints: List<String> = emptyList()
+) : Parcelable
+
+@Serializable
+@Parcelize
 data class SthanikPanchang(
     val date: Long, // Unix timestamp at 00:00 local time
     val julianDate: Double = 0.0,
