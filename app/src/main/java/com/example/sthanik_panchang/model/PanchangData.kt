@@ -204,7 +204,11 @@ data class UiLabels(
     val astronomicalData: String = "Astronomical Data",
     val planetsSummary: String = "Planet Positions",
     val zenith: String = "Zenith (Khamadhya)",
-    val nadir: String = "Nadir (Adhaswastik)"
+    val nadir: String = "Nadir (Adhaswastik)",
+    val sunMoonDetails: String = "Sun & Moon Details",
+    val kalaDetails: String = "Kala (Rahu, Yama, Gulika)",
+    val ayanaRituDetails: String = "Ayana & Ritu",
+    val varaDetails: String = "Vara & Samvat Details"
 ) : Parcelable
 
 @Serializable
@@ -250,7 +254,10 @@ enum class PanchangCardId {
     SANDHYA_TIMES,
     WESTERN_CALENDAR,
     ALERT_HEALTH,
-    SKY_VIEW
+    SKY_VIEW,
+    SUN_MOON_SUMMARY,
+    KALA_SUMMARY,
+    AYANA_RITU_SUMMARY
 }
 
 @Serializable
@@ -275,6 +282,9 @@ data class AppPreferences(
     val homeCardOrder: List<PanchangCardId> = listOf(
         PanchangCardId.VARA_SUMMARY,
         PanchangCardId.VEDIC_CLOCK,
+        PanchangCardId.SUN_MOON_SUMMARY,
+        PanchangCardId.KALA_SUMMARY,
+        PanchangCardId.AYANA_RITU_SUMMARY,
         PanchangCardId.TITHI,
         PanchangCardId.NAKSHATRA,
         PanchangCardId.YOGA,
@@ -326,7 +336,10 @@ enum class SettingsDialogType {
     NOTIFICATIONS,
     JULIAN_DETAIL,
     PLANETS_DETAIL,
-    CUSTOMIZE_HOME
+    CUSTOMIZE_HOME,
+    SUN_MOON_DETAIL,
+    KALA_DETAIL,
+    VARA_DETAIL
 }
 
 enum class NotificationCategory {

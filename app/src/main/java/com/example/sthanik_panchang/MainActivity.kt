@@ -168,15 +168,29 @@ fun PanchangScreen(
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
-                TextButton(onClick = {
-                    datePickerState.selectedDateMillis?.let { viewModel.updateSelectedDate(it) }
-                    showDatePicker = false
-                }) { Text("OK") }
+                // 2. YOU MUST wrap the logic in a TextButton
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { selectedMillis ->
+                            // 3. Update the ViewModel with the new UTC date
+                            viewModel.updateSelectedDate(selectedMillis)
+                        }
+                        showDatePicker = false
+                    }
+                ) {
+                    Text("OK")
+                }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+                // Standard dismiss button
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text("Cancel")
+                }
             }
-        ) { DatePicker(state = datePickerState) }
+        ) {
+            // 4. The actual picker inside the dialog
+            DatePicker(state = datePickerState)
+        }
     }
 
     BackHandler(enabled = activeDialog == SettingsDialogType.LOCATION) {
@@ -282,7 +296,10 @@ fun PanchangScreen(
                             onSelectDate = { showDatePicker = true },
                             onResetToday = { viewModel.updateSelectedDate(System.currentTimeMillis()) },
                             onClickJulian = { activeDialog = SettingsDialogType.JULIAN_DETAIL },
-                            onClickPlanets = { activeDialog = SettingsDialogType.PLANETS_DETAIL }
+                            onClickPlanets = { activeDialog = SettingsDialogType.PLANETS_DETAIL },
+                            onClickSunMoon = { activeDialog = SettingsDialogType.SUN_MOON_DETAIL },
+                            onClickKala = { activeDialog = SettingsDialogType.KALA_DETAIL },
+                            onClickVara = { activeDialog = SettingsDialogType.VARA_DETAIL }
                         )
                     } else {
                         Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
@@ -323,6 +340,24 @@ fun PanchangScreen(
                 PlanetsDetailScreen(pToUse, localizer, { activeDialog = null })
             }
         }
+        SettingsDialogType.SUN_MOON_DETAIL -> {
+            val pToUse = uiState.todayPanchang
+            if (pToUse != null) {
+                SunMoonDetailScreen(pToUse, localizer, uiState.location?.timezoneId ?: "Asia/Kolkata", { activeDialog = null })
+            }
+        }
+        SettingsDialogType.KALA_DETAIL -> {
+            val pToUse = uiState.todayPanchang
+            if (pToUse != null) {
+                KalaDetailScreen(pToUse, localizer, { activeDialog = null })
+            }
+        }
+        SettingsDialogType.VARA_DETAIL -> {
+            val pToUse = uiState.todayPanchang
+            if (pToUse != null) {
+                VaraDetailScreen(pToUse, localizer, uiState.preferences, { activeDialog = null })
+            }
+        }
         SettingsDialogType.CUSTOMIZE_HOME -> CustomizeHomeDialog(uiState.preferences, { viewModel.updateHomeCardOrder(it) }, { activeDialog = null })
         null -> {}
     }
@@ -335,6 +370,9 @@ fun CustomizeHomeDialog(preferences: AppPreferences, onUpdateOrder: (List<Pancha
     val displayList = remember(currentOrder) {
         val list = currentOrder.toMutableList()
         if (PanchangCardId.VEDIC_CLOCK !in list) list.add(1, PanchangCardId.VEDIC_CLOCK)
+        if (PanchangCardId.SUN_MOON_SUMMARY !in list) list.add(2, PanchangCardId.SUN_MOON_SUMMARY)
+        if (PanchangCardId.KALA_SUMMARY !in list) list.add(3, PanchangCardId.KALA_SUMMARY)
+        if (PanchangCardId.AYANA_RITU_SUMMARY !in list) list.add(4, PanchangCardId.AYANA_RITU_SUMMARY)
         if (PanchangCardId.ALERT_HEALTH !in list) list.add(PanchangCardId.ALERT_HEALTH)
         if (PanchangCardId.PLANETS_SUMMARY !in list) list.add(PanchangCardId.PLANETS_SUMMARY)
         if (PanchangCardId.SKY_VIEW !in list) list.add(PanchangCardId.SKY_VIEW)
@@ -368,15 +406,21 @@ fun PanchangDisplay(
     onSelectDate: () -> Unit,
     onResetToday: () -> Unit,
     onClickJulian: () -> Unit,
-    onClickPlanets: () -> Unit
+    onClickPlanets: () -> Unit,
+    onClickSunMoon: () -> Unit,
+    onClickKala: () -> Unit,
+    onClickVara: () -> Unit
 ) {
     val config = LocalConfiguration.current
     val gridCols = if (config.screenWidthDp < 600) 2 else 4
-    val gridIds = setOf(PanchangCardId.TITHI, PanchangCardId.NAKSHATRA, PanchangCardId.YOGA, PanchangCardId.KARANA, PanchangCardId.PRAHARA, PanchangCardId.ALERT_HEALTH, PanchangCardId.PLANETS_SUMMARY, PanchangCardId.SKY_VIEW)
+    val gridIds = setOf(PanchangCardId.TITHI, PanchangCardId.NAKSHATRA, PanchangCardId.YOGA, PanchangCardId.KARANA, PanchangCardId.PRAHARA, PanchangCardId.ALERT_HEALTH, PanchangCardId.PLANETS_SUMMARY, PanchangCardId.SKY_VIEW, PanchangCardId.SUN_MOON_SUMMARY, PanchangCardId.KALA_SUMMARY, PanchangCardId.AYANA_RITU_SUMMARY)
 
     val cardOrder = remember(prefs.homeCardOrder) {
         val list = prefs.homeCardOrder.toMutableList()
         if (PanchangCardId.VEDIC_CLOCK !in list) list.add(1, PanchangCardId.VEDIC_CLOCK)
+        if (PanchangCardId.SUN_MOON_SUMMARY !in list) list.add(2, PanchangCardId.SUN_MOON_SUMMARY)
+        if (PanchangCardId.KALA_SUMMARY !in list) list.add(3, PanchangCardId.KALA_SUMMARY)
+        if (PanchangCardId.AYANA_RITU_SUMMARY !in list) list.add(4, PanchangCardId.AYANA_RITU_SUMMARY)
         if (PanchangCardId.ALERT_HEALTH !in list) list.add(PanchangCardId.ALERT_HEALTH)
         if (PanchangCardId.PRAHARA !in list) list.add(PanchangCardId.PRAHARA)
         if (PanchangCardId.PLANETS_SUMMARY !in list) list.add(PanchangCardId.PLANETS_SUMMARY)
@@ -393,12 +437,12 @@ fun PanchangDisplay(
                 var j = i
                 while (j < cardOrder.size && cardOrder[j] in gridIds && batch.size < gridCols) { batch.add(cardOrder[j]); j++ }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    batch.forEach { bid -> PanchangCardDispatcher(bid, todayPanchang, selectedPanchang, localizer, timezoneId, prefs, isTodaySelected, onSelectDate, onResetToday, onClickJulian, onClickPlanets, Modifier.weight(1f)) }
+                    batch.forEach { bid -> PanchangCardDispatcher(bid, todayPanchang, selectedPanchang, localizer, timezoneId, prefs, isTodaySelected, onSelectDate, onResetToday, onClickJulian, onClickPlanets, onClickSunMoon, onClickKala, onClickVara, Modifier.weight(1f)) }
                     repeat(gridCols - batch.size) { Spacer(Modifier.weight(1f)) }
                 }
                 i = j
             } else {
-                PanchangCardDispatcher(id, todayPanchang, selectedPanchang, localizer, timezoneId, prefs, isTodaySelected, onSelectDate, onResetToday, onClickJulian, onClickPlanets, Modifier.fillMaxWidth())
+                PanchangCardDispatcher(id, todayPanchang, selectedPanchang, localizer, timezoneId, prefs, isTodaySelected, onSelectDate, onResetToday, onClickJulian, onClickPlanets, onClickSunMoon, onClickKala, onClickVara, Modifier.fillMaxWidth())
                 i++
             }
         }
@@ -418,11 +462,13 @@ fun PanchangCardDispatcher(
     onResetToday: () -> Unit,
     onClickJulian: () -> Unit,
     onClickPlanets: () -> Unit,
+    onClickSunMoon: () -> Unit,
+    onClickKala: () -> Unit,
+    onClickVara: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
     when (id) {
-        PanchangCardId.VARA_SUMMARY -> VaraHeroCard(todayPanchang, localizer, timezoneId, prefs, modifier)
+        PanchangCardId.VARA_SUMMARY -> VaraHeroCard(todayPanchang, localizer, prefs, onClickVara, modifier)
         PanchangCardId.VEDIC_CLOCK -> VedicClockCard(todayPanchang, localizer, modifier)
         PanchangCardId.TITHI -> M3GridCard(todayPanchang.labels.tithi, todayPanchang.tithi.name, todayPanchang.tithi.endTimeLocal, { todayPanchang.tithi.progress.toFloat() }, localizer, modifier)
         PanchangCardId.NAKSHATRA -> M3GridCard(todayPanchang.labels.nakshatra, todayPanchang.nakshatra.name, todayPanchang.nakshatra.endTimeLocal, { todayPanchang.nakshatra.progress.toFloat() }, localizer, modifier)
@@ -440,6 +486,188 @@ fun PanchangCardDispatcher(
         PanchangCardId.WESTERN_CALENDAR -> GregorianDetailsCard(selectedPanchang, localizer, timezoneId, isTodaySelected, onSelectDate, onResetToday, onClickJulian, modifier)
         PanchangCardId.ALERT_HEALTH -> NotificationHealthTile(LocalContext.current, modifier)
         PanchangCardId.SKY_VIEW -> SkyViewCard(todayPanchang, modifier)
+        PanchangCardId.SUN_MOON_SUMMARY -> SunMoonSummaryCard(todayPanchang, localizer, timezoneId, onClickSunMoon, modifier)
+        PanchangCardId.KALA_SUMMARY -> KalaSummaryCard(todayPanchang, localizer, onClickKala, modifier)
+        PanchangCardId.AYANA_RITU_SUMMARY -> AyanaRituCard(todayPanchang, modifier)
+    }
+}
+
+@Composable
+fun AyanaRituCard(panchang: SthanikPanchang, modifier: Modifier = Modifier) {
+    Card(
+        modifier = modifier.aspectRatio(1f),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = RoundedCornerShape(28.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp).fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+            Text(panchang.labels.ayanaRituDetails.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, letterSpacing = 1.sp)
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                Text(panchang.ayana, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(4.dp))
+                Text(panchang.ritu, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable
+fun SunMoonSummaryCard(panchang: SthanikPanchang, localizer: PanchangLocalizer, timezoneId: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Card(
+        modifier = modifier.aspectRatio(1f).clickable { onClick() },
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = RoundedCornerShape(28.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp).fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+            Text(panchang.labels.sunMoonDetails.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, letterSpacing = 1.sp)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Default.WbSunny, null, modifier = Modifier.size(16.dp), tint = Color(0xFFFBC02D))
+                    Text(localizer.formatNumber(formatTime(panchang.sunrise, timezoneId)), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.weight(1f))
+                    Icon(Icons.Default.WbTwilight, null, modifier = Modifier.size(16.dp), tint = Color(0xFFF57C00))
+                    Text(localizer.formatNumber(formatTime(panchang.sunset, timezoneId)), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Default.Brightness2, null, modifier = Modifier.size(16.dp), tint = Color(0xFF90A4AE))
+                    Text(panchang.moonrise?.let { localizer.formatNumber(formatTime(it, timezoneId)) } ?: "--:--", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.weight(1f))
+                    Icon(Icons.Default.Brightness3, null, modifier = Modifier.size(16.dp), tint = Color(0xFF78909C))
+                    Text(panchang.moonset?.let { localizer.formatNumber(formatTime(it, timezoneId)) } ?: "--:--", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Icon(Icons.Default.OpenInFull, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SunMoonDetailScreen(panchang: SthanikPanchang, localizer: PanchangLocalizer, timezoneId: String, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Scaffold(
+                topBar = {
+                    CenterAlignedTopAppBar(
+                        title = { Text(panchang.labels.sunMoonDetails) },
+                        navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, null) } }
+                    )
+                }
+            ) { padding ->
+                LazyColumn(modifier = Modifier.padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    item {
+                        CardSection(panchang.labels.sunrise + " & " + panchang.labels.sunset) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                DetailRow(panchang.labels.sunrise, formatTime(panchang.sunrise, timezoneId), localizer, Icons.Default.WbSunny, Color(0xFFFBC02D))
+                                DetailRow(panchang.labels.sunset, formatTime(panchang.sunset, timezoneId), localizer, Icons.Default.WbTwilight, Color(0xFFF57C00))
+                                DetailRow(panchang.labels.madhyahna, formatTime(panchang.madhyahna, timezoneId), localizer, Icons.Default.VerticalAlignCenter, MaterialTheme.colorScheme.primary)
+                                DetailRow(panchang.labels.madhyaratri, formatTime(panchang.madhyaratri, timezoneId), localizer, Icons.Default.VerticalAlignBottom, MaterialTheme.colorScheme.secondary)
+                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                                DetailRow(panchang.labels.dinamana, panchang.dayDuration, localizer, Icons.Default.Timer, MaterialTheme.colorScheme.outline)
+                                DetailRow(panchang.labels.ratrimana, panchang.nightDuration, localizer, Icons.Default.TimerOff, MaterialTheme.colorScheme.outline)
+                            }
+                        }
+                    }
+                    item {
+                        CardSection(panchang.labels.moonrise + " & " + panchang.labels.moonset) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                DetailRow(panchang.labels.moonrise, panchang.moonrise?.let { formatTime(it, timezoneId) } ?: "--:--", localizer, Icons.Default.Brightness2, Color(0xFF90A4AE))
+                                DetailRow(panchang.labels.moonset, panchang.moonset?.let { formatTime(it, timezoneId) } ?: "--:--", localizer, Icons.Default.Brightness3, Color(0xFF78909C))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun KalaSummaryCard(panchang: SthanikPanchang, localizer: PanchangLocalizer, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Card(
+        modifier = modifier.aspectRatio(1f).clickable { onClick() },
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = RoundedCornerShape(28.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp).fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+            Text(panchang.labels.kalaCalculation.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, letterSpacing = 1.sp)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                KalaSummaryRow(panchang.labels.rahuKaalam, panchang.rahuKaalam, localizer)
+                KalaSummaryRow(panchang.labels.yamaganda, panchang.yamaganda, localizer)
+                KalaSummaryRow(panchang.labels.gulikaKaalam, panchang.gulikaKaalam, localizer)
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Icon(Icons.Default.OpenInFull, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+            }
+        }
+    }
+}
+
+@Composable
+fun KalaSummaryRow(label: String, window: TimeWindow?, localizer: PanchangLocalizer) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(window?.let { localizer.formatNumber(it.startTimeLocal) } ?: "--:--", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun KalaDetailScreen(panchang: SthanikPanchang, localizer: PanchangLocalizer, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Scaffold(
+                topBar = {
+                    CenterAlignedTopAppBar(
+                        title = { Text(panchang.labels.kalaDetails) },
+                        navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, null) } }
+                    )
+                }
+            ) { padding ->
+                LazyColumn(modifier = Modifier.padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    item {
+                        CardSection(panchang.labels.kalaCalculation) {
+                            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                KalaDetailItem(panchang.labels.rahuKaalam, panchang.rahuKaalam, localizer, Icons.Default.Block, MaterialTheme.colorScheme.error)
+                                KalaDetailItem(panchang.labels.yamaganda, panchang.yamaganda, localizer, Icons.Default.Warning, Color(0xFFF57C00))
+                                KalaDetailItem(panchang.labels.gulikaKaalam, panchang.gulikaKaalam, localizer, Icons.Default.History, MaterialTheme.colorScheme.secondary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun KalaDetailItem(label: String, window: TimeWindow?, localizer: PanchangLocalizer, icon: ImageVector, iconColor: Color) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(icon, null, modifier = Modifier.size(24.dp), tint = iconColor)
+            Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        }
+        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(8.dp)) {
+            Text(
+                window?.let { localizer.formatNumber("${it.startTimeLocal} - ${it.endTimeLocal}") } ?: "--:--",
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+fun DetailRow(label: String, value: String, localizer: PanchangLocalizer, icon: ImageVector, iconColor: Color) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(icon, null, modifier = Modifier.size(20.dp), tint = iconColor)
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+        }
+        Text(localizer.formatNumber(value), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
     }
 }
 
@@ -639,65 +867,82 @@ fun handleHealthFix(context: Context, state: HealthState) {
 }
 
 @Composable
-fun VaraHeroCard(panchang: SthanikPanchang, localizer: PanchangLocalizer, timezoneId: String, prefs: AppPreferences, modifier: Modifier = Modifier) {
+fun VaraHeroCard(panchang: SthanikPanchang, localizer: PanchangLocalizer, prefs: AppPreferences, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val labels = panchang.labels
-    var isExpanded by remember { mutableStateOf(false) }
-    Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(28.dp), modifier = modifier) {
+    Surface(
+        color = MaterialTheme.colorScheme.primaryContainer,
+        shape = RoundedCornerShape(28.dp),
+        modifier = modifier.clickable { onClick() }
+    ) {
         Column(modifier = Modifier.padding(vertical = 24.dp, horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                val yrL = if (prefs.yearSystem == YearSystem.VIKRAM) labels.vikram else labels.shaka
-                val yrV = if (prefs.yearSystem == YearSystem.VIKRAM) panchang.vikramSamvat else panchang.shakaSamvat
-                Text("$yrL ${localizer.formatNumber(yrV)} • ${panchang.samvatsara}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
-            }
+            val yrL = if (prefs.yearSystem == YearSystem.VIKRAM) labels.vikram else labels.shaka
+            val yrV = if (prefs.yearSystem == YearSystem.VIKRAM) panchang.vikramSamvat else panchang.shakaSamvat
+            val samvatsaraName = if (prefs.yearSystem == YearSystem.VIKRAM) panchang.vikramSamvatsaraName else panchang.shakaSamvatsaraName
+            
+            Text(
+                text = "$yrL ${localizer.formatNumber(yrV)} $samvatsaraName ${labels.samvatsara}",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+            
             Spacer(Modifier.height(8.dp))
             Text(panchang.vara.name, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-            Text(panchang.lunarMonth, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
-            Spacer(Modifier.height(16.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                TimeDisplayHero(labels.sunrise, localizer.formatNumber(formatTime(panchang.sunrise, timezoneId)))
-                TimeDisplayHero(labels.sunset, localizer.formatNumber(formatTime(panchang.sunset, timezoneId)))
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                if (panchang.moonrise != null) {
-                    TimeDisplayHero(labels.moonrise, localizer.formatNumber(formatTime(panchang.moonrise, timezoneId)))
-                }
-                if (panchang.moonset != null) {
-                    TimeDisplayHero(labels.moonset, localizer.formatNumber(formatTime(panchang.moonset, timezoneId)))
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                TimeDisplayHero(labels.madhyahna, localizer.formatNumber(formatTime(panchang.madhyahna, timezoneId)))
-                TimeDisplayHero(labels.madhyaratri, localizer.formatNumber(formatTime(panchang.madhyaratri, timezoneId)))
-            }
-            Spacer(Modifier.height(16.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                SummaryInfoItem(labels.dinamana, localizer.formatNumber(panchang.dayDuration), true)
-                SummaryInfoItem(labels.ratrimana, localizer.formatNumber(panchang.nightDuration), true)
-            }
-            Spacer(Modifier.height(16.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.1f))
-            Row(modifier = Modifier.fillMaxWidth().clickable { isExpanded = !isExpanded }.padding(top = 12.dp), Arrangement.Center, Alignment.CenterVertically) {
-                Icon(if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(8.dp))
-                Text("More Details", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-            }
-            AnimatedVisibility(isExpanded, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-                Column(modifier = Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), Arrangement.SpaceAround) { SummaryInfoItem(labels.sunRashi, panchang.sunRashi, true); SummaryInfoItem(labels.moonRashi, panchang.moonRashi, true) }
-                    Row(modifier = Modifier.fillMaxWidth(), Arrangement.SpaceAround) { SummaryInfoItem(labels.ayana, panchang.ayana, true); SummaryInfoItem(labels.ritu, panchang.ritu, true) }
+            Text(
+                text = "${panchang.lunarMonth} ${panchang.paksha} ${panchang.tithi.name}",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
 
-                    panchang.rahuKaalam?.let {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.05f), modifier = Modifier.padding(horizontal = 32.dp))
-                        Row(modifier = Modifier.fillMaxWidth(), Arrangement.SpaceAround) {
-                            SummaryInfoItem(labels.rahuKaalam, localizer.formatNumber("${it.startTimeLocal} - ${it.endTimeLocal}"), true)
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun VaraDetailScreen(panchang: SthanikPanchang, localizer: PanchangLocalizer, prefs: AppPreferences, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Scaffold(
+                topBar = {
+                    CenterAlignedTopAppBar(
+                        title = { Text(panchang.labels.varaDetails) },
+                        navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, null) } }
+                    )
+                }
+            ) { padding ->
+                LazyColumn(modifier = Modifier.padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    item {
+                        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(MaterialTheme.colorScheme.primaryContainer)) {
+                            Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                val yrL = if (prefs.yearSystem == YearSystem.VIKRAM) panchang.labels.vikram else panchang.labels.shaka
+                                val yrV = if (prefs.yearSystem == YearSystem.VIKRAM) panchang.vikramSamvat else panchang.shakaSamvat
+                                val samvatsaraName = if (prefs.yearSystem == YearSystem.VIKRAM) panchang.vikramSamvatsaraName else panchang.shakaSamvatsaraName
+                                
+                                Text(
+                                    text = "$yrL ${localizer.formatNumber(yrV)} $samvatsaraName ${panchang.labels.samvatsara}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(Modifier.height(12.dp))
+                                Text(panchang.vara.name, style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
+                                Text(panchang.lunarMonth, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                Text(panchang.paksha, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
+                            }
                         }
                     }
-                    if (panchang.yamaganda != null || panchang.gulikaKaalam != null) {
-                        Row(modifier = Modifier.fillMaxWidth(), Arrangement.SpaceAround) {
-                            panchang.yamaganda?.let { SummaryInfoItem(labels.yamaganda, localizer.formatNumber("${it.startTimeLocal} - ${it.endTimeLocal}"), true) }
-                            panchang.gulikaKaalam?.let { SummaryInfoItem(labels.gulikaKaalam, localizer.formatNumber("${it.startTimeLocal} - ${it.endTimeLocal}"), true) }
+                    
+                    item {
+                        CardSection(panchang.labels.astronomicalData) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                DetailRow(panchang.labels.ayana, panchang.ayana, localizer, Icons.Default.SwapCalls, MaterialTheme.colorScheme.primary)
+                                DetailRow(panchang.labels.ritu, panchang.ritu, localizer, Icons.Default.WbSunny, MaterialTheme.colorScheme.secondary)
+                                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                                DetailRow(panchang.labels.sunRashi, panchang.sunRashi, localizer, Icons.Default.BrightnessHigh, Color(0xFFFBC02D))
+                                DetailRow(panchang.labels.moonRashi, panchang.moonRashi, localizer, Icons.Default.BrightnessLow, Color(0xFF90A4AE))
+                            }
                         }
                     }
                 }
