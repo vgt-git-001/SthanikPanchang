@@ -140,59 +140,13 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
                 
                 if (isLive && now - lastFullCalculationTime >= 60000) {
                     calculatePanchang(locationData, uiState.value.preferences, now)
-                } else if (isLive || isSameDay(_uiState.value.selectedDate, now, locationData.timezoneId ?: "Asia/Kolkata")) {
-                    updateRealTimeElements()
                 }
-                delay(1000)
+                // Removed high-frequency updateRealTimeElements() to improve UI performance.
+                // Transitions and Vedic Clock are now handled locally in the UI using currentTime state.
+                
+                delay(10000) // Reduced refresh check frequency to 10 seconds
             }
         }
-    }
-
-    private fun updateRealTimeElements() {
-        val now = System.currentTimeMillis()
-        _uiState.update { state ->
-            fun updatePanchangRealtime(p: SthanikPanchang): SthanikPanchang {
-                val updatedPraharas = p.praharas.map { pr ->
-                    val isCurrent = now in pr.startTimeUtc until pr.endTimeUtc
-                    val progress = if (isCurrent) {
-                        (now - pr.startTimeUtc).toDouble() / (pr.endTimeUtc - pr.startTimeUtc).toDouble()
-                    } else if (now >= pr.endTimeUtc) 1.0 else 0.0
-                    pr.copy(isCurrent = isCurrent, progress = progress)
-                }
-                return p.copy(
-                    vedicTime = calculateVedicTime(now, p.sunrise),
-                    muhurtas = p.muhurtas.map { m ->
-                        m.copy(isCurrent = now in m.startTimeUtc until m.endTimeUtc)
-                    },
-                    praharas = updatedPraharas,
-                    currentPrahara = updatedPraharas.find { it.isCurrent }
-                )
-            }
-
-            val updatedToday = state.todayPanchang?.let { updatePanchangRealtime(it) }
-            val updatedSelected = if (state.selectedPanchang != null && isSameDay(state.selectedDate, now, state.location?.timezoneId ?: "Asia/Kolkata")) {
-                updatePanchangRealtime(state.selectedPanchang)
-            } else state.selectedPanchang
-
-            state.copy(
-                todayPanchang = updatedToday,
-                selectedPanchang = updatedSelected
-            )
-        }
-    }
-
-    private fun calculateVedicTime(timestamp: Long, sunriseUtcMs: Long): VedicTime {
-        if (sunriseUtcMs <= 0) return VedicTime(0, 0, 0, "00 : 00 : 00")
-        var elapsedSeconds = (timestamp - sunriseUtcMs) / 1000.0
-        if (elapsedSeconds < 0) elapsedSeconds += 86400.0
-        val totalGhati = elapsedSeconds / 1440.0
-        val ghati = floor(totalGhati).toInt()
-        val remGhatiFrac = totalGhati - ghati
-        val totalPala = remGhatiFrac * 60.0
-        val pala = floor(totalPala).toInt()
-        val remPalaFrac = totalPala - pala
-        val vipala = floor(remPalaFrac * 60.0).toInt()
-        return VedicTime(ghati, pala, vipala, "%02d : %02d : %02d".format(ghati, pala, vipala))
     }
 
     fun updateSelectedDate(timestamp: Long) {
