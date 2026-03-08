@@ -708,7 +708,29 @@ fun VaraHeroCard(panchang: SthanikPanchang, localizer: PanchangLocalizer, timezo
 
 @Composable
 fun VedicClockCard(panchang: SthanikPanchang, localizer: PanchangLocalizer, modifier: Modifier = Modifier) {
-    val vt = panchang.vedicTime ?: return
+    val baseVt = panchang.vedicTime ?: return
+
+    // Local state to allow fluid ticking without recalculating the whole Panchang
+    var ghati by remember(baseVt) { mutableIntStateOf(baseVt.ghati) }
+    var pala by remember(baseVt) { mutableIntStateOf(baseVt.pala) }
+    var vipala by remember(baseVt) { mutableIntStateOf(baseVt.vipala) }
+
+    // High-frequency tick: 1 Vipala = 0.4 seconds
+    LaunchedEffect(baseVt) {
+        while (true) {
+            kotlinx.coroutines.delay(1000)
+            vipala++
+            if (vipala >= 60) {
+                vipala = 0
+                pala++
+            }
+            if (pala >= 60) {
+                pala = 0
+                ghati++
+            }
+        }
+    }
+
     Card(modifier, colors = CardDefaults.cardColors(MaterialTheme.colorScheme.primaryContainer), shape = RoundedCornerShape(28.dp)) {
         Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
@@ -717,11 +739,12 @@ fun VedicClockCard(panchang: SthanikPanchang, localizer: PanchangLocalizer, modi
                 color = MaterialTheme.colorScheme.primary,
                 letterSpacing = 1.sp
             )
-            Spacer(Modifier.height(16.dp)) // Increased spacing since the big clock is gone
+            Spacer(Modifier.height(16.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                VedicUnitItem(panchang.labels.ghati, vt.ghati, localizer)
-                VedicUnitItem(panchang.labels.pala, vt.pala, localizer)
-                VedicUnitItem(panchang.labels.vipala, vt.vipala, localizer)
+                // Pass Int directly, let Item handle the "00" formatting
+                VedicUnitItem(panchang.labels.ghati, ghati, localizer)
+                VedicUnitItem(panchang.labels.pala, pala, localizer)
+                VedicUnitItem(panchang.labels.vipala, vipala, localizer)
             }
         }
     }
@@ -729,19 +752,18 @@ fun VedicClockCard(panchang: SthanikPanchang, localizer: PanchangLocalizer, modi
 
 @Composable
 fun VedicUnitItem(label: String, value: Int, localizer: PanchangLocalizer) {
+    // Optimization: remember the formatted string so it only updates when 'value' changes
+    val displayValue = remember(value, localizer) {
+        localizer.formatNumber(value.toString().padStart(2, '0'))
+    }
+
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        // Format to 2 digits (e.g., 0 becomes "00") before localization
-        val formattedValue = value.toString().padStart(2, '0')
         Text(
-            text = localizer.formatNumber(formattedValue),
-            style = MaterialTheme.typography.displaySmall, // Increased size since it's now the primary info
+            text = displayValue,
+            style = MaterialTheme.typography.displaySmall,
             fontWeight = FontWeight.Bold
         )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(0.7f)
-        )
+        Text(text = label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(0.7f))
     }
 }
 
