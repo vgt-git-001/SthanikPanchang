@@ -34,7 +34,11 @@
       "muhurtaReminders": "मुहूर्त-अनुस्मारकः",
       "shaka": "शकः",
       "samvatsara": "संवत्सरः",
-      "julianDate": "जूलियन-दिनाङ्कः"
+      "julianDate": "जूलियन-दिनाङ्कः",
+      "vedicClock": "वैदिक-काल-मानम्",
+      "ghati": "घटी",
+      "pala": "पलम्",
+      "vipala": "विपलम्"
     },
     "planets": ["सूर्यः", "चन्द्रः", "मङ्गलः", "बुधः", "गुरुः", "शुक्रः", "शनिः", "राहुः", "केतुः"],
     "vedicStars": [
@@ -95,7 +99,11 @@
       "muhurtaReminders": "Muhūrta Reminders",
       "shaka": "Śakaḥ",
       "samvatsara": "Saṃvatsaraḥ",
-      "julianDate": "Julian Date"
+      "julianDate": "Julian Date",
+      "vedicClock": "Vaidika-Kāla-Mānam",
+      "ghati": "Ghaṭī",
+      "pala": "Palam",
+      "vipala": "Vipalam"
     },
     "planets": ["Sūryaḥ", "Candraḥ", "Maṅgalaḥ", "Budhaḥ", "Guruḥ", "Śukraḥ", "Śaniḥ", "Rāhuḥ", "Ketuḥ"],
     "vedicStars": [

@@ -34,7 +34,11 @@
       "muhurtaReminders": "मुहूर्त अनुस्मारक",
       "shaka": "शक",
       "samvatsara": "संवत्सर",
-      "julianDate": "जूलियन तिथि"
+      "julianDate": "जूलियन तिथि",
+      "vedicClock": "वैदिक-काल-मान",
+      "ghati": "घटी",
+      "pala": "पल",
+      "vipala": "विपल"
     },
     "planets": ["सूर्य", "चंद्र", "मंगल", "बुध", "गुरु", "शुक्र", "शनि", "राहु", "केतु"],
     "vedicStars": [

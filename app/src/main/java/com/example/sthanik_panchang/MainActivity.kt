@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -423,14 +424,14 @@ fun PanchangCardDispatcher(
     when (id) {
         PanchangCardId.VARA_SUMMARY -> VaraHeroCard(todayPanchang, localizer, timezoneId, prefs, modifier)
         PanchangCardId.VEDIC_CLOCK -> VedicClockCard(todayPanchang, localizer, modifier)
-        PanchangCardId.TITHI -> M3GridCard(todayPanchang.labels.tithi, todayPanchang.tithi.name, todayPanchang.tithi.endTimeLocal, todayPanchang.tithi.progress.toFloat(), localizer, modifier)
-        PanchangCardId.NAKSHATRA -> M3GridCard(todayPanchang.labels.nakshatra, todayPanchang.nakshatra.name, todayPanchang.nakshatra.endTimeLocal, todayPanchang.nakshatra.progress.toFloat(), localizer, modifier)
-        PanchangCardId.YOGA -> M3GridCard(todayPanchang.labels.yoga, todayPanchang.yoga.name, todayPanchang.yoga.endTimeLocal, todayPanchang.yoga.progress.toFloat(), localizer, modifier)
-        PanchangCardId.KARANA -> M3GridCard(todayPanchang.labels.karana, todayPanchang.karana.name, todayPanchang.karana.endTimeLocal, todayPanchang.karana.progress.toFloat(), localizer, modifier)
+        PanchangCardId.TITHI -> M3GridCard(todayPanchang.labels.tithi, todayPanchang.tithi.name, todayPanchang.tithi.endTimeLocal, { todayPanchang.tithi.progress.toFloat() }, localizer, modifier)
+        PanchangCardId.NAKSHATRA -> M3GridCard(todayPanchang.labels.nakshatra, todayPanchang.nakshatra.name, todayPanchang.nakshatra.endTimeLocal, { todayPanchang.nakshatra.progress.toFloat() }, localizer, modifier)
+        PanchangCardId.YOGA -> M3GridCard(todayPanchang.labels.yoga, todayPanchang.yoga.name, todayPanchang.yoga.endTimeLocal, { todayPanchang.yoga.progress.toFloat() }, localizer, modifier)
+        PanchangCardId.KARANA -> M3GridCard(todayPanchang.labels.karana, todayPanchang.karana.name, todayPanchang.karana.endTimeLocal, { todayPanchang.karana.progress.toFloat() }, localizer, modifier)
         PanchangCardId.PRAHARA -> {
             val cp = todayPanchang.currentPrahara
             if (cp != null) {
-                M3GridCard(todayPanchang.labels.currentPrahara, cp.name, cp.endTimeLocal, cp.progress.toFloat(), localizer, modifier)
+                M3GridCard(todayPanchang.labels.currentPrahara, cp.name, cp.endTimeLocal, { cp.progress.toFloat() }, localizer, modifier)
             } else Spacer(modifier)
         }
         PanchangCardId.PLANETS_SUMMARY -> PlanetsSummaryCard(todayPanchang, localizer, onClickPlanets, modifier)
@@ -710,9 +711,13 @@ fun VedicClockCard(panchang: SthanikPanchang, localizer: PanchangLocalizer, modi
     val vt = panchang.vedicTime ?: return
     Card(modifier, colors = CardDefaults.cardColors(MaterialTheme.colorScheme.primaryContainer), shape = RoundedCornerShape(28.dp)) {
         Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(panchang.labels.vedicClock.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, letterSpacing = 1.sp)
-            Spacer(Modifier.height(8.dp))
-            Text(localizer.formatNumber(vt.formatted), style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+            Text(
+                panchang.labels.vedicClock.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                letterSpacing = 1.sp
+            )
+            Spacer(Modifier.height(16.dp)) // Increased spacing since the big clock is gone
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 VedicUnitItem(panchang.labels.ghati, vt.ghati, localizer)
                 VedicUnitItem(panchang.labels.pala, vt.pala, localizer)
@@ -725,8 +730,18 @@ fun VedicClockCard(panchang: SthanikPanchang, localizer: PanchangLocalizer, modi
 @Composable
 fun VedicUnitItem(label: String, value: Int, localizer: PanchangLocalizer) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(localizer.formatNumber(value), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(0.7f))
+        // Format to 2 digits (e.g., 0 becomes "00") before localization
+        val formattedValue = value.toString().padStart(2, '0')
+        Text(
+            text = localizer.formatNumber(formattedValue),
+            style = MaterialTheme.typography.displaySmall, // Increased size since it's now the primary info
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(0.7f)
+        )
     }
 }
 
@@ -735,61 +750,73 @@ fun M3GridCard(
     label: String,
     value: String,
     endTime: String?,
-    progress: Float,
+    progress: () -> Float, // Changed to a lambda to avoid parent recomposition
     localizer: PanchangLocalizer,
     modifier: Modifier = Modifier
 ) {
     val configuration = LocalConfiguration.current
     val isTablet = configuration.screenWidthDp >= 600
 
+    val internalPadding = if (isTablet) 24.dp else 18.dp
+    val titleStyle = if (isTablet) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall
+    val headStyle = if (isTablet) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineSmall
+
     Card(
-        modifier = modifier
-            .then(if (isTablet) Modifier.height(130.dp) else Modifier.aspectRatio(1f)),
+        modifier = modifier.aspectRatio(1f),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         shape = RoundedCornerShape(28.dp)
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier
+                .padding(internalPadding)
+                .fillMaxSize(),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
+            // 1. Title
             Text(
                 text = label.uppercase(),
-                style = MaterialTheme.typography.labelSmall,
+                style = titleStyle,
                 color = MaterialTheme.colorScheme.primary,
-                letterSpacing = 1.sp
+                letterSpacing = 1.2.sp,
+                fontWeight = FontWeight.ExtraBold
             )
-            Column {
+
+            // 2. Center Content
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = value,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                    fontWeight = FontWeight.Medium
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(CircleShape),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
+
+                if (endTime != null) {
+                    Text(
+                        text = localizer.formatNumber("Ends $endTime"),
+                        style = headStyle,
+                        fontWeight = FontWeight.Black,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
-                    Surface(
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text(
-                            text = localizer.formatNumber(endTime ?: ""),
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer
-                        )
-                    }
                 }
             }
+
+            // 3. Optimized Progress Bar
+            // Using the lambda 'progress' prevents the whole Card from recomposing
+            LinearProgressIndicator(
+                progress = { progress().coerceIn(0f, 1f) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(if (isTablet) 10.dp else 8.dp)
+                    .clip(CircleShape)
+                    .graphicsLayer {
+                        // Using graphicsLayer helps smooth out animations/updates
+                        // during scrolling by offloading to the GPU
+                        clip = true
+                    },
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
+                strokeCap = StrokeCap.Round
+            )
         }
     }
 }
