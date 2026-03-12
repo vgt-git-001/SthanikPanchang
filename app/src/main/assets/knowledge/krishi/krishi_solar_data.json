@@ -1,0 +1,67 @@
+{
+  "krishi_ritu_guidelines": [
+    {
+      "ritu": "Vasanta",
+      "months": ["Madhu", "Mādhava"],
+      "krishi": [
+        "bhūmi-śodhana",
+        "kṛṣī-karaṇa",
+        "gomaya-mṛttikā-yoga",
+        "prathama-bīja-vapana",
+        "mṛda-vimardana"
+      ]
+    },
+    {
+      "ritu": "Grīṣma",
+      "months": ["Śuci", "Śukra"],
+      "krishi": [
+        "jala-secana",
+        "chāyā-rakṣā",
+        "mulch-dhāraṇa",
+        "śuṣka-vāyu-rakṣaṇa",
+        "mṛda-jala-saṃgraha"
+      ]
+    },
+    {
+      "ritu": "Varṣā",
+      "months": ["Nabha", "Nabhasya"],
+      "krishi": [
+        "pradhāna-bīja-vapana",
+        "ropaṇa",
+        "kṣetra-śodhana",
+        "vṛṣṭi-parīkṣaṇa",
+        "kṛmi-nigraha"
+      ]
+    },
+    {
+      "ritu": "Śarad",
+      "months": ["Iṣa", "Ūrja"],
+      "krishi": [
+        "nirvapaṇa",
+        "kīṭa-nigraha",
+        "madhya-kāla-secana",
+        "puṣpa-phala-parīkṣaṇa"
+      ]
+    },
+    {
+      "ritu": "Hemanta",
+      "months": ["Saha", "Sahasya"],
+      "krishi": [
+        "śasya-āharaṇa",
+        "śuṣka-sthāpana",
+        "dhānya-rakṣaṇa",
+        "koṣṭhāgāra-śodhana"
+      ]
+    },
+    {
+      "ritu": "Śiśira",
+      "months": ["Tapaḥ", "Tapasya"],
+      "krishi": [
+        "bhūmi-viśrānti",
+        "gomaya-khādya-yoga",
+        "kṣetra-sampādanam",
+        "bīja-saṃskāra"
+      ]
+    }
+  ]
+}

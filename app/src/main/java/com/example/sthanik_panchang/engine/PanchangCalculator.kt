@@ -227,12 +227,32 @@ class PanchangCalculator(private val swe: SwissEph) {
 
         val sunPos = DoubleArray(6)
         val moonPos = DoubleArray(6)
-        swe.swe_calc_ut(jd, SweConst.SE_SUN, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, sunPos, StringBuffer(256))
-        swe.swe_calc_ut(jd, SweConst.SE_MOON, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, moonPos, StringBuffer(256))
+        val sunPosSayana = DoubleArray(6)
+
+        synchronized(swe) {
+            val iflag = when (prefs.ayanamsaType) {
+                AyanamsaType.RAMAN -> SweConst.SE_SIDM_RAMAN
+                AyanamsaType.KRISHNAMURTI -> SweConst.SE_SIDM_KRISHNAMURTI
+                AyanamsaType.YUKTESHWAR -> SweConst.SE_SIDM_YUKTESHWAR
+                AyanamsaType.LAHIRI_CHITRA -> SweConst.SE_SIDM_LAHIRI
+            }
+            swe.swe_set_sid_mode(iflag, 0.0, 0.0)
+            
+            swe.swe_calc_ut(jd, SweConst.SE_SUN, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, sunPos, StringBuffer(256))
+            swe.swe_calc_ut(jd, SweConst.SE_MOON, SweConst.SEFLG_SWIEPH or SweConst.SEFLG_SIDEREAL, moonPos, StringBuffer(256))
+            
+            // Calculate Sayana Sun for Ritu, Solar Month, and Ayana (Tropical logic)
+            swe.swe_calc_ut(jd, SweConst.SE_SUN, SweConst.SEFLG_SWIEPH, sunPosSayana, StringBuffer(256))
+        }
+
+        val sunLongSayana = sunPosSayana[0]
 
         val monthInfo = calculateLunarMonthWithAdhika(jd, prefs.lunarMonthSystem, localizer)
-        val ritu = calculateRitu(sunLong = sunPos[0], localizer = localizer)
-        val ayana = calculateAyana(sunLong = sunPos[0], localizer = localizer)
+        
+        // Ritu, Solar Month and Ayana use Sayana (Tropical) longitude for correct Vedic mapping
+        val ritu = calculateRitu(sunLong = sunLongSayana, localizer = localizer)
+        val solarMonthInfo = calculateSolarMonth(sunLong = sunLongSayana, localizer = localizer)
+        val ayana = calculateAyana(sunLong = sunLongSayana, localizer = localizer)
 
         val currentAmantaMonth = calculateLunarMonthWithAdhika(jd, LunarMonthSystem.AMANTA, localizer)
         val monthNum = currentAmantaMonth.number
@@ -287,6 +307,8 @@ class PanchangCalculator(private val swe: SwissEph) {
             lunarMonth = localizer.getMonthName(monthInfo.number, monthInfo.isAdhika),
             lunarMonthNumber = monthInfo.number,
             isAdhika = monthInfo.isAdhika,
+            solarMonth = solarMonthInfo.first,
+            solarMonthNumber = solarMonthInfo.second,
             ritu = ritu,
             ayana = ayana,
             shakaSamvat = shakaYear,
@@ -396,11 +418,36 @@ class PanchangCalculator(private val swe: SwissEph) {
     }
 
     private fun calculateRitu(sunLong: Double, localizer: PanchangLocalizer): String {
+        // Tropical Ritu Calculation based on Sayana Sun Longitude:
+        // Vasanta: 330° - 30°
+        // Grishma: 30° - 90°
+        // Varsha: 90° - 150°
+        // Sharad: 150° - 210°
+        // Hemanta: 210° - 270°
+        // Shishira: 270° - 330°
         val rituIdx = (floor(((sunLong + 30.0) % 360.0) / 60.0).toInt() % 6) + 1
         return localizer.getRituName(rituIdx)
     }
 
-    private fun calculateAyana(sunLong: Double, localizer: PanchangLocalizer) = localizer.getAyanaName(((sunLong + 360.0) % 360.0) in 270.0..360.0 || ((sunLong + 360.0) % 360.0) in 0.0..90.0)
+    private fun calculateSolarMonth(sunLong: Double, localizer: PanchangLocalizer): Pair<String, Int> {
+        // Tropical Solar Months mapping according to Sushruta Samhita:
+        // Tapas (270-300), Tapasya (300-330) -> Shishira
+        // Madhu (330-360), Madhava (0-30) -> Vasanta
+        // Shuchi (30-60), Shukra (60-90) -> Grishma
+        // Nabhas (90-120), Nabhasya (120-150) -> Varsha
+        // Isha (150-180), Urja (180-210) -> Sharad
+        // Saha (210-240), Sahasya (240-270) -> Hemanta
+        
+        // Offset by 90 to align 270° with index 0 (Tapas)
+        val solarMonthIdx = (floor(((sunLong + 90.0) % 360.0) / 30.0).toInt() % 12) + 1
+        return localizer.getSolarMonthName(solarMonthIdx) to solarMonthIdx
+    }
+
+    private fun calculateAyana(sunLong: Double, localizer: PanchangLocalizer): String {
+        // Uttarayana: Sun moving North (Winter Solstice to Summer Solstice) -> Sayana 270° to 90°
+        val isUttarayana = sunLong in 270.0..360.0 || sunLong in 0.0..90.0
+        return localizer.getAyanaName(isUttarayana)
+    }
 
     private fun calculateKalaPeriods(sunriseJd: Double, sunsetJd: Double, dayOfWeek: Int, zoneId: ZoneId, localizer: PanchangLocalizer): Map<String, TimeWindow> {
         val segment = (sunsetJd - sunriseJd) / 8.0

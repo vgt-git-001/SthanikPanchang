@@ -1,0 +1,32 @@
+{
+  "moon_based_krishi": {
+    "paksha_rules": {
+      "shukla_paksha": [
+        "bīja-vapana",
+        "upari-vṛddhi-kārya",
+        "patra-vṛddhi",
+        "jala-secana"
+      ],
+      "krishna_paksha": [
+        "mūla-vṛddhi-kārya",
+        "kṛmi-nigraha",
+        "chhedana",
+        "mṛda-saṃskāra"
+      ]
+    },
+    "tithi_rules": {
+      "avoid_tithis": ["4", "9", "14"],
+      "favorable_tithis": ["2", "3", "5", "6", "10", "11"]
+    },
+    "purnima_rules": [
+      "jala-secana",
+      "patra-vṛddhi",
+      "śāka-vṛddhi"
+    ],
+    "amavasya_rules": [
+      "mṛda-saṃskāra",
+      "gobara-khādya-yoga",
+      "mūla-kṛṣī-kārya"
+    ]
+  }
+}

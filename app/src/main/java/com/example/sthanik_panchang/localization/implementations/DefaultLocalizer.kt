@@ -19,6 +19,7 @@ open class DefaultLocalizer : PanchangLocalizer {
         karana = "Karana",
         vara = "Vara",
         masa = "Masa",
+        solarMasa = "Saura Masa",
         paksha = "Paksa",
         ritu = "Ritu",
         ayana = "Ayana",
@@ -72,6 +73,11 @@ open class DefaultLocalizer : PanchangLocalizer {
     protected val varas = listOf("Ravivara", "Somavara", "Mangalavara", "Budhavara", "Guruvara", "Shukravara", "Shanivara")
 
     protected val months = listOf("Chaitra", "Vaishakha", "Jyeshtha", "Ashadha", "Shravana", "Bhadrapada", "Ashwin", "Kartika", "Margashirsha", "Pausha", "Magha", "Phalguna")
+
+    protected val solarMonths = listOf(
+        "Tapas", "Tapasya", "Madhu", "Madhava", "Shuchi", "Shukra", 
+        "Nabhas", "Nabhasya", "Isha", "Urja", "Sahas", "Sahasya"
+    )
 
     protected val rashis = listOf("Mesha", "Vrishabha", "Mithuna", "Karka", "Simha", "Kanya", "Tula", "Vrishchika", "Dhanu", "Makara", "Kumbha", "Meena")
 
@@ -127,6 +133,8 @@ open class DefaultLocalizer : PanchangLocalizer {
         val name = months.getOrElse(number - 1) { "Month $number" }
         return if (isAdhika) "Adhika $name" else name
     }
+
+    override fun getSolarMonthName(number: Int): String = solarMonths.getOrElse(number - 1) { "Solar Month $number" }
 
     override fun getRashiName(number: Int): String = rashis.getOrElse(number - 1) { "Rashi $number" }
     override fun getRituName(number: Int): String = ritus.getOrElse(number - 1) { "Ritu $number" }

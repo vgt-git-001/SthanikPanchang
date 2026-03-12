@@ -1,0 +1,168 @@
+{
+  "native": {
+    "ritucharyaLabels": {
+      "ritucharya": "ऋतुचर्या (आयुर्वेदः)",
+      "dosa": "दोषः",
+      "ahara": "आहारः",
+      "vihara": "विहारः",
+      "varjya": "वर्ज्यम्"
+    },
+    "ritucharya": {
+      "Tapaḥ": {
+        "dosa": "कफ-सञ्चयः",
+        "ahara": "उष्ण, स्निग्ध, यूष, पुष्टिकर-यूषः",
+        "vihara": "उष्ण-विहार, अभ्यङ्ग, लघु-व्रत",
+        "varjya": "शीत-पान, रूक्ष-आहार"
+      },
+      "Tapasya": {
+        "dosa": "कफ-सञ्चयः",
+        "ahara": "उष्ण-भोजन, कटु-तिक्त-रसः",
+        "vihara": "उष्ण-सेवन, स्वेदन, अल्प-व्यायाम",
+        "varjya": "दधि, मधुर-आहार"
+      },
+      "Madhu": {
+        "dosa": "कफ-प्रकोपः",
+        "ahara": "लघु, रूक्ष, यव, गोधूम, मधु",
+        "vihara": "व्यायाम, उद्वर्तन, शोधन-क्रियाः",
+        "varjya": "शीत, मधुर, स्निग्ध-आहार"
+      },
+      "Mādhava": {
+        "dosa": "कफ-प्रकोपः",
+        "ahara": "रूक्ष-भोजन, कटु-तिक्त-रसः",
+        "vihara": "व्यायाम, स्वेदन, लघु-व्रत",
+        "varjya": "दिवास्वप्न, स्निग्ध-भोजन"
+      },
+      "Śuci": {
+        "dosa": "पित्त-सञ्चयः",
+        "ahara": "शीत, स्निग्ध, दुग्ध, घृत, शालि-अन्न",
+        "vihara": "अल्प-व्यायाम, शीत-सेवन, जलपान",
+        "varjya": "व्यायाम, आतप-सेवन, मद्य"
+      },
+      "Śukra": {
+        "dosa": "पित्त-सञ्चयः",
+        "ahara": "मधुर-रस, द्रव, शीत-पान",
+        "vihara": "दिवास्वप्न, शीत-वात-सेवन",
+        "varjya": "लवण, कटु, अम्ल-आहार"
+      },
+      "Nabha": {
+        "dosa": "वात-प्रकोपः",
+        "ahara": "उष्ण, स्निग्ध, यूष, तक्र, सैन्धव",
+        "vihara": "अग्नि-दीपन, अल्प-व्रत, वर्षा-रक्षा",
+        "varjya": "शीत-जल, व्यायाम, नदी-स्नान"
+      },
+      "Nabhasya": {
+        "dosa": "वात-प्रकोपः",
+        "ahara": "उष्ण-भोजन, कटु-तिक्त-दीपन",
+        "vihara": "अभ्यङ्ग, स्वेदन, शमन-क्रियाः",
+        "varjya": "दिवास्वप्न, आतप, व्यायाम"
+      },
+      "Iṣa": {
+        "dosa": "पित्त-प्रकोपः",
+        "ahara": "शीत, तिक्त, मधुर, दुग्ध, शर्करा",
+        "vihara": "चन्द्रमा-सेवन, विरेचन, शीत-जल-स्नान",
+        "varjya": "दधि, तैल, क्षार, दिवास्वप्न"
+      },
+      "Ūrja": {
+        "dosa": "पित्त-प्रकोपः",
+        "ahara": "तिक्त-प्रधान, शीत-भोजन",
+        "vihara": "अल्प-व्यायाम, शमन, शीत-विहार",
+        "varjya": "उष्ण-तीक्ष्ण-आहार"
+      },
+      "Saha": {
+        "dosa": "वात-शमन, कफ-सञ्चयः",
+        "ahara": "गुरु, स्निग्ध, तैल, पुष्टिकर-यूषः, इक्षु-रस",
+        "vihara": "बलवान्-व्यायाम, अभ्यङ्ग, उष्ण-विहार",
+        "varjya": "वातल-आहार, अल्प-भोजन"
+      },
+      "Sahasya": {
+        "dosa": "वात-शमन, कफ-सञ्चयः",
+        "ahara": "स्निग्ध-गुरु-भोजन, दुग्ध, घृत",
+        "vihara": "व्यायाम, उष्ण-सेवन, निद्रा",
+        "varjya": "कटु, तिक्त, रूक्ष-आहार"
+      }
+    }
+  },
+  "iast": {
+    "ritucharyaLabels": {
+      "ritucharya": "Ṛtucaryā (Āyurvedaḥ)",
+      "dosa": "Doṣaḥ",
+      "ahara": "Āhāraḥ",
+      "vihara": "Vihāraḥ",
+      "varjya": "Varjyam"
+    },
+    "ritucharya": {
+      "Tapaḥ": {
+        "dosa": "Kapha-sañcayaḥ",
+        "ahara": "Uṣṇa, snigdha, yūṣa, Puṣṭikara-yūṣaḥ",
+        "vihara": "Uṣṇa-vihāra, abhyaṅga, laghu-vrata",
+        "varjya": "Śīta-pāna, rūkṣa-āhāra"
+      },
+      "Tapasya": {
+        "dosa": "Kapha-sañcayaḥ",
+        "ahara": "Uṣṇa-bhojana, kaṭu-tikta-rasaḥ",
+        "vihara": "Uṣṇa-sevana, svedana, alpa-vyāyāma",
+        "varjya": "Dadhi, madhura-āhāra"
+      },
+      "Madhu": {
+        "dosa": "Kapha-prakopaḥ",
+        "ahara": "Laghu, rūkṣa, yava, godhūma, madhu",
+        "vihara": "Vyāyāma, udvartana, śodhana-kriyāḥ",
+        "varjya": "Śīta, madhura, snigdha-āhāra"
+      },
+      "Mādhava": {
+        "dosa": "Kapha-prakopaḥ",
+        "ahara": "Rūkṣa-bhojana, kaṭu-tikta-rasaḥ",
+        "vihara": "Vyāyāma, svedana, laghu-vrata",
+        "varjya": "Divāsvapna, snigdha-bhojana"
+      },
+      "Śuci": {
+        "dosa": "Pitta-sañcayaḥ",
+        "ahara": "Śīta, snigdha, dugdha, ghṛta, śāli-anna",
+        "vihara": "Alpa-vyāyāma, śīta-sevana, jalapāna",
+        "varjya": "Vyāyāma, ātapa-sevana, madya"
+      },
+      "Śukra": {
+        "dosa": "Pitta-sañcayaḥ",
+        "ahara": "Madhura-rasa, drava, śīta-pāna",
+        "vihara": "Divāsvapna, śīta-vāta-sevana",
+        "varjya": "Lavaṇa, kaṭu, amla-āhāra"
+      },
+      "Nabha": {
+        "dosa": "Vāta-prakopaḥ",
+        "ahara": "Uṣṇa, snigdha, yūṣa, takra, saindhava",
+        "vihara": "Agni-dīpana, alpa-vrata, varṣā-rakṣā",
+        "varjya": "Śīta-jala, vyāyāma, nadī-snāna"
+      },
+      "Nabhasya": {
+        "dosa": "Vāta-prakopaḥ",
+        "ahara": "Uṣṇa-bhojana, kaṭu-tikta-dīpana",
+        "vihara": "Abhyaṅga, svedana, śamana-kriyāḥ",
+        "varjya": "Divāsvapna, ātapa, vyāyāma"
+      },
+      "Iṣa": {
+        "dosa": "Pitta-prakopaḥ",
+        "ahara": "Śīta, tikta, madhura, dugdha, śarkarā",
+        "vihara": "Candramā-sevana, virecana, śīta-jala-snāna",
+        "varjya": "Dadhi, taila, kṣāra, divāsvapna"
+      },
+      "Ūrja": {
+        "dosa": "Pitta-prakopaḥ",
+        "ahara": "Tikta-pradhāna, śīta-bhojana",
+        "vihara": "Alpa-vyāyāma, śamana, śīta-vihāra",
+        "varjya": "Uṣṇa-tīkṣṇa-āhāra"
+      },
+      "Saha": {
+        "dosa": "Vāta-śamana, kapha-sañcayaḥ",
+        "ahara": "Guru, snigdha, taila, Puṣṭikara-yūṣaḥ, ikṣu-rasa",
+        "vihara": "Balavān-vyāyāma, abhyaṅga, uṣṇa-vihāra",
+        "varjya": "Vātala-āhāra, alpa-bhojana"
+      },
+      "Sahasya": {
+        "dosa": "Vāta-śamana, kapha-sañcayaḥ",
+        "ahara": "Snigdha-guru-bhojana, dugdha, ghṛta",
+        "vihara": "Vyāyāma, uṣṇa-sevana, nidrā",
+        "varjya": "Kaṭu, tikta, rūkṣa-āhāra"
+      }
+    }
+  }
+}

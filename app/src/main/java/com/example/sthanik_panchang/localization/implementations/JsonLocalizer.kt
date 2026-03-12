@@ -32,6 +32,8 @@ class JsonLocalizer(private val data: LanguageData) : PanchangLocalizer {
         return if (isAdhika) "${data.labels.adhika} $name" else name
     }
 
+    override fun getSolarMonthName(number: Int): String = data.solarMonths.getOrElse(number - 1) { "Solar Month $number" }
+
     override fun getRashiName(number: Int): String = data.rashis.getOrElse(number - 1) { "Rashi $number" }
     
     override fun getRituName(number: Int): String = data.ritus.getOrElse(number - 1) { "Ritu $number" }

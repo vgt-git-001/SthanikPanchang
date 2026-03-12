@@ -10,6 +10,7 @@ interface PanchangLocalizer {
     fun getKaranaName(number: Int): String
     fun getVaraName(number: Int): String
     fun getMonthName(number: Int, isAdhika: Boolean): String
+    fun getSolarMonthName(number: Int): String
     fun getRashiName(number: Int): String
     fun getRituName(number: Int): String
     fun getAyanaName(isUttarayana: Boolean): String

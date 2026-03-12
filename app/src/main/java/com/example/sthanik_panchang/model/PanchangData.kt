@@ -119,6 +119,8 @@ data class SthanikPanchang(
     val lunarMonth: String,
     val lunarMonthNumber: Int = 0,
     val isAdhika: Boolean = false,
+    val solarMonth: String = "", // Suśruta Saṃhitā Solar Month
+    val solarMonthNumber: Int = 0,
     val ritu: String,
     val ayana: String,
     val shakaSamvat: Int = 0,
@@ -171,6 +173,7 @@ data class UiLabels(
     val karana: String = "Karana",
     val vara: String = "Vara",
     val masa: String = "Masa",
+    val solarMasa: String = "Solar Masa",
     val paksha: String = "Paksha",
     val ritu: String = "Ritu",
     val ayana: String = "Ayana",
@@ -244,6 +247,7 @@ enum class AlertStyle {
 enum class PanchangCardId {
     VARA_SUMMARY,
     VEDIC_CLOCK,
+    SUBHASHITA,
     TITHI,
     NAKSHATRA,
     YOGA,
@@ -257,7 +261,9 @@ enum class PanchangCardId {
     SKY_VIEW,
     SUN_MOON_SUMMARY,
     KALA_SUMMARY,
-    AYANA_RITU_SUMMARY
+    AYANA_RITU_SUMMARY,
+    RITUCHARYA,
+    KRISHI
 }
 
 @Serializable
@@ -282,9 +288,11 @@ data class AppPreferences(
     val homeCardOrder: List<PanchangCardId> = listOf(
         PanchangCardId.VARA_SUMMARY,
         PanchangCardId.VEDIC_CLOCK,
+        PanchangCardId.SUBHASHITA,
         PanchangCardId.SUN_MOON_SUMMARY,
         PanchangCardId.KALA_SUMMARY,
         PanchangCardId.AYANA_RITU_SUMMARY,
+        PanchangCardId.RITUCHARYA,
         PanchangCardId.TITHI,
         PanchangCardId.NAKSHATRA,
         PanchangCardId.YOGA,
@@ -295,7 +303,8 @@ data class AppPreferences(
         PanchangCardId.ALERT_HEALTH,
         PanchangCardId.MUHURTA,
         PanchangCardId.SANDHYA_TIMES,
-        PanchangCardId.WESTERN_CALENDAR
+        PanchangCardId.WESTERN_CALENDAR,
+        PanchangCardId.KRISHI
     )
 ) : Parcelable
 
@@ -339,7 +348,10 @@ enum class SettingsDialogType {
     CUSTOMIZE_HOME,
     SUN_MOON_DETAIL,
     KALA_DETAIL,
-    VARA_DETAIL
+    VARA_DETAIL,
+    SUBHASHITA_DETAIL,
+    RITU_DETAIL,
+    KRISHI_DETAIL
 }
 
 enum class NotificationCategory {

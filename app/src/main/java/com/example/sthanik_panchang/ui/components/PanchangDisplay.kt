@@ -1,0 +1,163 @@
+package com.example.sthanik_panchang.ui.components
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.sthanik_panchang.localization.KnowledgeLocalizer
+import com.example.sthanik_panchang.localization.PanchangLocalizer
+import com.example.sthanik_panchang.model.*
+
+@Composable
+fun PanchangDisplay(
+    uiState: PanchangUiState,
+    todayPanchang: SthanikPanchang,
+    selectedPanchang: SthanikPanchang,
+    timezoneId: String,
+    localizer: PanchangLocalizer,
+    knowledgeLocalizer: KnowledgeLocalizer,
+    subhashita: Subhashita?,
+    subhashitaLabels: SubhashitaLabels?,
+    prefs: AppPreferences,
+    isTodaySelected: Boolean,
+    onSelectDate: () -> Unit,
+    onResetToday: () -> Unit,
+    onClickJulian: () -> Unit,
+    onClickPlanets: () -> Unit,
+    onClickSunMoon: () -> Unit,
+    onClickKala: () -> Unit,
+    onClickVara: () -> Unit,
+    onClickRitu: () -> Unit,
+    onClickSubhashita: () -> Unit,
+    onClickKrishi: () -> Unit
+) {
+    val config = LocalConfiguration.current
+    val gridCols = if (config.screenWidthDp < 600) 2 else 4
+    val gridIds = setOf(PanchangCardId.TITHI, PanchangCardId.NAKSHATRA, PanchangCardId.YOGA, PanchangCardId.KARANA, PanchangCardId.PRAHARA, PanchangCardId.ALERT_HEALTH, PanchangCardId.PLANETS_SUMMARY, PanchangCardId.SKY_VIEW, PanchangCardId.SUN_MOON_SUMMARY, PanchangCardId.KALA_SUMMARY, PanchangCardId.AYANA_RITU_SUMMARY, PanchangCardId.RITUCHARYA, PanchangCardId.KRISHI)
+
+    val cardOrder = remember(prefs.homeCardOrder) {
+        val list = prefs.homeCardOrder.toMutableList()
+        if (PanchangCardId.VEDIC_CLOCK !in list) list.add(1, PanchangCardId.VEDIC_CLOCK)
+        if (PanchangCardId.SUN_MOON_SUMMARY !in list) list.add(2, PanchangCardId.SUN_MOON_SUMMARY)
+        if (PanchangCardId.KALA_SUMMARY !in list) list.add(3, PanchangCardId.KALA_SUMMARY)
+        if (PanchangCardId.AYANA_RITU_SUMMARY !in list) list.add(4, PanchangCardId.AYANA_RITU_SUMMARY)
+        if (PanchangCardId.ALERT_HEALTH !in list) list.add(PanchangCardId.ALERT_HEALTH)
+        if (PanchangCardId.RITUCHARYA !in list) list.add(PanchangCardId.RITUCHARYA)
+        if (PanchangCardId.PRAHARA !in list) list.add(PanchangCardId.PRAHARA)
+        if (PanchangCardId.PLANETS_SUMMARY !in list) list.add(PanchangCardId.PLANETS_SUMMARY)
+        if (PanchangCardId.SKY_VIEW !in list) list.add(PanchangCardId.SKY_VIEW)
+        if (PanchangCardId.SUBHASHITA !in list) list.add(1, PanchangCardId.SUBHASHITA)
+        if (PanchangCardId.KRISHI !in list) list.add(PanchangCardId.KRISHI)
+        list
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        var i = 0
+        while (i < cardOrder.size) {
+            val id = cardOrder[i]
+            if (id in gridIds) {
+                val batch = mutableListOf<PanchangCardId>()
+                var j = i
+                while (j < cardOrder.size && cardOrder[j] in gridIds && batch.size < gridCols) { batch.add(cardOrder[j]); j++ }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    batch.forEach { bid -> PanchangCardDispatcher(bid, todayPanchang, selectedPanchang, localizer, timezoneId, prefs, isTodaySelected, onSelectDate, onResetToday, onClickJulian, onClickPlanets, onClickSunMoon, onClickKala, onClickVara, onClickRitu, Modifier.weight(1f), knowledgeLocalizer, subhashita, subhashitaLabels, onClickSubhashita, uiState, onClickKrishi) }
+                    repeat(gridCols - batch.size) { Spacer(Modifier.weight(1f)) }
+                }
+                i = j
+            } else {
+                PanchangCardDispatcher(id, todayPanchang, selectedPanchang, localizer, timezoneId, prefs, isTodaySelected, onSelectDate, onResetToday, onClickJulian, onClickPlanets, onClickSunMoon, onClickKala, onClickVara, onClickRitu, Modifier.fillMaxWidth(), knowledgeLocalizer, subhashita, subhashitaLabels, onClickSubhashita, uiState, onClickKrishi)
+                i++
+            }
+        }
+    }
+}
+
+@Composable
+fun PanchangCardDispatcher(
+    id: PanchangCardId,
+    todayPanchang: SthanikPanchang,
+    selectedPanchang: SthanikPanchang,
+    localizer: PanchangLocalizer,
+    timezoneId: String,
+    prefs: AppPreferences,
+    isTodaySelected: Boolean,
+    onSelectDate: () -> Unit,
+    onResetToday: () -> Unit,
+    onClickJulian: () -> Unit,
+    onClickPlanets: () -> Unit,
+    onClickSunMoon: () -> Unit,
+    onClickKala: () -> Unit,
+    onClickVara: () -> Unit,
+    onClickRitu: () -> Unit,
+    modifier: Modifier = Modifier,
+    knowledgeLocalizer: KnowledgeLocalizer,
+    subhashita: Subhashita? = null,
+    subhashitaLabels: SubhashitaLabels? = null,
+    onClickSubhashita: () -> Unit = {},
+    uiState: PanchangUiState? = null,
+    onClickKrishi: () -> Unit = {}
+) {
+    when (id) {
+        PanchangCardId.VARA_SUMMARY -> VaraHeroCard(todayPanchang, localizer, prefs, onClickVara, modifier)
+        PanchangCardId.VEDIC_CLOCK -> VedicClockCard(todayPanchang, localizer, modifier)
+        PanchangCardId.TITHI -> M3GridCard(todayPanchang.labels.tithi, todayPanchang.tithi.name, todayPanchang.tithi.endTimeLocal, { todayPanchang.tithi.progress.toFloat() }, localizer, modifier)
+        PanchangCardId.NAKSHATRA -> M3GridCard(todayPanchang.labels.nakshatra, todayPanchang.nakshatra.name, todayPanchang.nakshatra.endTimeLocal, { todayPanchang.nakshatra.progress.toFloat() }, localizer, modifier)
+        PanchangCardId.YOGA -> M3GridCard(todayPanchang.labels.yoga, todayPanchang.yoga.name, todayPanchang.yoga.endTimeLocal, { todayPanchang.yoga.progress.toFloat() }, localizer, modifier)
+        PanchangCardId.KARANA -> M3GridCard(todayPanchang.labels.karana, todayPanchang.karana.name, todayPanchang.karana.endTimeLocal, { todayPanchang.karana.progress.toFloat() }, localizer, modifier)
+        PanchangCardId.PRAHARA -> {
+            val cp = todayPanchang.currentPrahara
+            if (cp != null) {
+                M3GridCard(todayPanchang.labels.currentPrahara, cp.name, cp.endTimeLocal, { cp.progress.toFloat() }, localizer, modifier)
+            } else Spacer(modifier)
+        }
+        PanchangCardId.PLANETS_SUMMARY -> PlanetsSummaryCard(todayPanchang, localizer, onClickPlanets, modifier)
+        PanchangCardId.MUHURTA -> MuhurtaCard(todayPanchang, localizer, modifier)
+        PanchangCardId.SANDHYA_TIMES -> SandhyaTimesCard(todayPanchang, localizer, modifier)
+        PanchangCardId.WESTERN_CALENDAR -> GregorianDetailsCard(selectedPanchang, localizer, timezoneId, isTodaySelected, onSelectDate, onResetToday, onClickJulian, modifier)
+        PanchangCardId.ALERT_HEALTH -> NotificationHealthTile(LocalContext.current, modifier)
+        PanchangCardId.SKY_VIEW -> SkyViewCard(todayPanchang, modifier)
+        PanchangCardId.SUN_MOON_SUMMARY -> SunMoonSummaryCard(todayPanchang, localizer, timezoneId, onClickSunMoon, modifier)
+        PanchangCardId.KALA_SUMMARY -> KalaSummaryCard(todayPanchang, localizer, onClickKala, modifier)
+        PanchangCardId.AYANA_RITU_SUMMARY -> AyanaRituCard(todayPanchang, modifier)
+        PanchangCardId.RITUCHARYA -> RitucharyaCard(todayPanchang, knowledgeLocalizer, onClickRitu, modifier)
+        PanchangCardId.SUBHASHITA -> {
+            if (subhashita != null) {
+                SubhashitaCard(subhashita, subhashitaLabels!!, onClickSubhashita, modifier)
+            } else Spacer(modifier)
+        }
+        PanchangCardId.KRISHI -> {
+            if (uiState != null) {
+                KrishiCard(todayPanchang, uiState, onClickKrishi, modifier)
+            } else Spacer(modifier)
+        }
+        else -> {}
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PanchangTopBar(appTitle: String, cityName: String, onMenuClick: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
+    TopAppBar(
+        title = {
+            Column {
+                Text(appTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.LocationOn, null, Modifier.size(14.dp), MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(4.dp))
+                    Text(cityName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        },
+        navigationIcon = { IconButton(onClick = onMenuClick) { Icon(Icons.Default.Menu, null) } },
+        actions = actions
+    )
+}

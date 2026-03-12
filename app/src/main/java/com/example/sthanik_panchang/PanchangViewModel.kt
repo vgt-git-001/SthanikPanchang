@@ -10,6 +10,7 @@ import com.example.sthanik_panchang.engine.LocationManager
 import com.example.sthanik_panchang.model.*
 import com.example.sthanik_panchang.worker.MuhurtaReminderWorker
 import com.example.sthanik_panchang.localization.LocalizerFactory
+import com.example.sthanik_panchang.localization.KnowledgeLocalizerFactory
 import swisseph.SweConst
 import swisseph.SwissEph
 import kotlinx.coroutines.Job
@@ -23,15 +24,16 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.FileOutputStream
 import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalTime
 import java.time.ZoneId
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
-import kotlin.math.floor
+import kotlin.coroutines.cancellation.CancellationException
 
 class PanchangViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(PanchangUiState())
@@ -50,10 +52,15 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
     private var skyCalculationJob: Job? = null
     private val calculator = PanchangCalculator(swe)
 
+    private var subhashitaContainer: SubhashitaContainer? = null
+    private val json = Json { ignoreUnknownKeys = true }
+
     init {
         // Initialize Ephemeris Files
         viewModelScope.launch(Dispatchers.IO) {
             try {
+                loadSubhashitas()
+                loadKrishiData()
                 val assetPath = getApplication<Application>().filesDir.absolutePath
                 val filesToCopy = listOf("seas_18.se1", "semo_18.se1", "sepl_18.se1")
                 
@@ -76,6 +83,14 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
                     val oldPrefs = _uiState.value.preferences
                     _uiState.update { it.copy(preferences = prefs) }
                     
+                    // Update Knowledge Localizer if script changed
+                    if (oldPrefs.languageScript != prefs.languageScript || _uiState.value.knowledgeLocalizer == null) {
+                        val kl = KnowledgeLocalizerFactory.getRitucharyaLocalizer(prefs.languageScript, getApplication())
+                        _uiState.update { it.copy(knowledgeLocalizer = kl) }
+                    }
+
+                    updateSubhashitaLabels(prefs.languageScript)
+
                     if (oldPrefs.selectedLocationId != prefs.selectedLocationId || 
                         oldPrefs.ayanamsaType != prefs.ayanamsaType || 
                         oldPrefs.lunarMonthSystem != prefs.lunarMonthSystem ||
@@ -91,7 +106,61 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private fun refreshWithSelectedLocation() {
+    private fun loadSubhashitas() {
+        try {
+            val jsonString = getApplication<Application>().assets.open("knowledge/subhashitas/subhashitani.json").bufferedReader().use { it.readText() }
+            subhashitaContainer = json.decodeFromString(jsonString)
+            updateDailySubhashita()
+        } catch (e: Exception) {
+            Log.e("PanchangViewModel", "Error loading subhashitas: ${e.message}")
+        }
+    }
+
+    private fun loadKrishiData() {
+        try {
+            val solarJson = getApplication<Application>().assets.open("knowledge/krishi/krishi_solar_data.json").bufferedReader().use { it.readText() }
+            val lunarJson = getApplication<Application>().assets.open("knowledge/krishi/krishi_lunar_data.json").bufferedReader().use { it.readText() }
+            val nakshatraJson = try {
+                getApplication<Application>().assets.open("knowledge/krishi/krishi_nakshatra_data.json").bufferedReader().use { it.readText() }
+            } catch (e: Exception) { "{}" }
+
+            val solarData: KrishiSolarData = json.decodeFromString(solarJson)
+            val lunarData: KrishiLunarData = json.decodeFromString(lunarJson)
+            val nakshatraData: KrishiNakshatraData = if (nakshatraJson.isBlank() || nakshatraJson == "") KrishiNakshatraData() else json.decodeFromString(nakshatraJson)
+
+            _uiState.update { it.copy(
+                krishiSolarData = solarData,
+                krishiLunarData = lunarData,
+                krishiNakshatraData = nakshatraData
+            ) }
+        } catch (e: Exception) {
+            Log.e("PanchangViewModel", "Error loading Krishi data: ${e.message}")
+        }
+    }
+
+    private fun updateDailySubhashita() {
+        val container = subhashitaContainer ?: return
+        if (container.items.isEmpty()) return
+        val dayOfYear = LocalDate.now().dayOfYear
+        val subhashita = container.items[dayOfYear % container.items.size]
+        _uiState.update { it.copy(subhashita = subhashita) }
+    }
+
+    private fun updateSubhashitaLabels(script: LanguageScript) {
+        val container = subhashitaContainer ?: return
+        val langKey = when (script) {
+            LanguageScript.SANSKRIT_IAST -> "en"
+            LanguageScript.SANSKRIT_DEVANAGARI -> "sa"
+            LanguageScript.HINDI_DEVANAGARI -> "hi"
+            LanguageScript.MARATHI_DEVANAGARI -> "mr"
+            LanguageScript.TAMIL -> "ta"
+            LanguageScript.TELUGU -> "te"
+        }
+        val labels = container.labels[langKey] ?: container.labels["en"]
+        _uiState.update { it.copy(subhashitaLabels = labels) }
+    }
+
+    fun refreshWithSelectedLocation() {
         val prefs = _uiState.value.preferences
         if (prefs.selectedLocationId == "current") {
             fetchLocationAndCalculate()
@@ -100,7 +169,11 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
             if (savedLoc != null) {
                 viewModelScope.launch {
                     _uiState.update { it.copy(location = savedLoc, isLoading = false) }
-                    calculatePanchang(savedLoc, prefs, _uiState.value.selectedDate, forceReminders = true)
+                    val now = System.currentTimeMillis()
+                    val isLive = Math.abs(_uiState.value.selectedDate - now) < 60000
+                    val targetTime = if (isLive) now else _uiState.value.selectedDate
+                    
+                    calculatePanchang(savedLoc, prefs, targetTime, forceReminders = true)
                     startAutoRefresh(savedLoc)
                 }
             }
@@ -115,7 +188,11 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
             onSuccess = { locationData ->
                 viewModelScope.launch {
                     _uiState.update { it.copy(location = locationData) }
-                    calculatePanchang(locationData, uiState.value.preferences, uiState.value.selectedDate, forceReminders = true)
+                    val now = System.currentTimeMillis()
+                    val isLive = Math.abs(_uiState.value.selectedDate - now) < 60000
+                    val targetTime = if (isLive) now else _uiState.value.selectedDate
+                    
+                    calculatePanchang(locationData, uiState.value.preferences, targetTime, forceReminders = true)
                     startAutoRefresh(locationData)
                 }
             },
@@ -141,10 +218,8 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
                 if (isLive && now - lastFullCalculationTime >= 60000) {
                     calculatePanchang(locationData, uiState.value.preferences, now)
                 }
-                // Removed high-frequency updateRealTimeElements() to improve UI performance.
-                // Transitions and Vedic Clock are now handled locally in the UI using currentTime state.
                 
-                delay(10000) // Reduced refresh check frequency to 10 seconds
+                delay(10000) 
             }
         }
     }
@@ -223,10 +298,18 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
                     }
                 }
 
+                // Update Ritucharya based on today's solar month
+                val kl = _uiState.value.knowledgeLocalizer
+                val ritucharya = kl?.getRitucharya(todayPanchang.solarMonthNumber)
+
                 val dateChanged = todayPanchang.date != lastCalculationDate
                 lastCalculationDate = todayPanchang.date
                 if (Math.abs(selectedTimestamp - now) < 60000) {
                     lastFullCalculationTime = now
+                }
+
+                if (dateChanged) {
+                    updateDailySubhashita()
                 }
 
                 withContext(Dispatchers.Main) {
@@ -237,6 +320,7 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
                             todayPanchang = todayPanchang,
                             selectedPanchang = selectedPanchang,
                             selectedDate = selectedTimestamp,
+                            ritucharyaInfo = ritucharya,
                             skyViewData = SkyViewData(
                                 planetSkyPositions = selectedPanchang.planetSkyPositions,
                                 skyMarkers = selectedPanchang.skyMarkers,
@@ -256,6 +340,8 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
                         }
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("PanchangViewModel", "Calculation error: ${e.message}")
                 withContext(Dispatchers.Main) {

@@ -17,6 +17,7 @@ lifecycleViewmodelCompose = "2.10.0"
 uiGoogleFonts = "1.10.4"
 androidMapsUtils = "4.1.0"
 geotimezone = "1.0.3"
+uiText = "1.10.4"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -44,6 +45,7 @@ androidx-ui-google-fonts = { group = "androidx.compose.ui", name = "ui-text-goog
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }
 androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }
+androidx-compose-ui-text = { group = "androidx.compose.ui", name = "ui-text", version.ref = "uiText" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

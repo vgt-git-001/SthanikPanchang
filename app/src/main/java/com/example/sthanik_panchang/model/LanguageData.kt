@@ -35,6 +35,7 @@ data class LanguageData(
     val karanas: List<String>,
     val varas: List<String>,
     val months: List<String>,
+    val solarMonths: List<String> = emptyList(),
     val rashis: List<String>,
     val ritus: List<String>,
     val samvatsaras: List<String>,
