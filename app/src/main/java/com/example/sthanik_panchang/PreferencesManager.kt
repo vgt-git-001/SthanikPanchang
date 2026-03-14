@@ -34,6 +34,7 @@ class PreferencesManager(private val context: Context) {
         val SELECTED_LOCATION_ID = stringPreferencesKey("selected_location_id")
         val HOME_LOCATION_ID = stringPreferencesKey("home_location_id")
         val HOME_CARD_ORDER = stringPreferencesKey("home_card_order")
+        val HIDDEN_CARD_IDS = stringPreferencesKey("hidden_card_ids")
     }
 
     private fun getDefaultLanguageScript(): LanguageScript {
@@ -151,6 +152,17 @@ class PreferencesManager(private val context: Context) {
                 )
             }
 
+            val hiddenJson = preferences[PreferencesKeys.HIDDEN_CARD_IDS]
+            val hiddenCardIds = try {
+                if (hiddenJson != null) {
+                    Json.decodeFromString<List<PanchangCardId>>(hiddenJson)
+                } else {
+                    emptyList()
+                }
+            } catch (e: Exception) {
+                emptyList()
+            }
+
             AppPreferences(
                 ayanamsaType = ayanamsaType,
                 lunarMonthSystem = lunarMonthSystem,
@@ -167,7 +179,8 @@ class PreferencesManager(private val context: Context) {
                 savedLocations = savedLocations,
                 selectedLocationId = selectedLocationId,
                 homeLocationId = homeLocationId,
-                homeCardOrder = homeCardOrder
+                homeCardOrder = homeCardOrder,
+                hiddenCardIds = hiddenCardIds
             )
         }
 
@@ -388,6 +401,12 @@ class PreferencesManager(private val context: Context) {
     suspend fun updateHomeCardOrder(order: List<PanchangCardId>) {
         context.dataStore.edit { preferences ->
             preferences[PreferencesKeys.HOME_CARD_ORDER] = Json.encodeToString(order)
+        }
+    }
+
+    suspend fun updateHiddenCardIds(ids: List<PanchangCardId>) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.HIDDEN_CARD_IDS] = Json.encodeToString(ids)
         }
     }
 }

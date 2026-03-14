@@ -305,7 +305,8 @@ data class AppPreferences(
         PanchangCardId.SANDHYA_TIMES,
         PanchangCardId.WESTERN_CALENDAR,
         PanchangCardId.KRISHI
-    )
+    ),
+    val hiddenCardIds: List<PanchangCardId> = emptyList()
 ) : Parcelable
 
 @Serializable

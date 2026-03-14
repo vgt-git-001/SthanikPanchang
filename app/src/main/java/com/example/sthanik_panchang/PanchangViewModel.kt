@@ -372,6 +372,7 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
     fun saveCustomCombination(combination: CustomCombination) { viewModelScope.launch { preferencesManager.saveCustomCombination(combination) } }
     fun deleteCustomCombination(id: String) { viewModelScope.launch { preferencesManager.deleteCustomCombination(id) } }
     fun updateHomeCardOrder(order: List<PanchangCardId>) { viewModelScope.launch { preferencesManager.updateHomeCardOrder(order) } }
+    fun updateHiddenCardIds(ids: List<PanchangCardId>) { viewModelScope.launch { preferencesManager.updateHiddenCardIds(ids) } }
 
     private fun scheduleReminders(panchang: SthanikPanchang, prefs: AppPreferences, timezoneId: String, force: Boolean = false) {
         if (!prefs.notificationEnabled) {

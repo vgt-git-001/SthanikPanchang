@@ -44,20 +44,23 @@ fun PanchangDisplay(
     val gridCols = if (config.screenWidthDp < 600) 2 else 4
     val gridIds = setOf(PanchangCardId.TITHI, PanchangCardId.NAKSHATRA, PanchangCardId.YOGA, PanchangCardId.KARANA, PanchangCardId.PRAHARA, PanchangCardId.ALERT_HEALTH, PanchangCardId.PLANETS_SUMMARY, PanchangCardId.SKY_VIEW, PanchangCardId.SUN_MOON_SUMMARY, PanchangCardId.KALA_SUMMARY, PanchangCardId.AYANA_RITU_SUMMARY, PanchangCardId.RITUCHARYA, PanchangCardId.KRISHI)
 
-    val cardOrder = remember(prefs.homeCardOrder) {
+    val cardOrder = remember(prefs.homeCardOrder, prefs.hiddenCardIds) {
         val list = prefs.homeCardOrder.toMutableList()
-        if (PanchangCardId.VEDIC_CLOCK !in list) list.add(1, PanchangCardId.VEDIC_CLOCK)
-        if (PanchangCardId.SUN_MOON_SUMMARY !in list) list.add(2, PanchangCardId.SUN_MOON_SUMMARY)
-        if (PanchangCardId.KALA_SUMMARY !in list) list.add(3, PanchangCardId.KALA_SUMMARY)
-        if (PanchangCardId.AYANA_RITU_SUMMARY !in list) list.add(4, PanchangCardId.AYANA_RITU_SUMMARY)
+        // Ensure all required/new IDs are present to match home screen logic
+        if (PanchangCardId.VEDIC_CLOCK !in list) list.add(1.coerceAtMost(list.size), PanchangCardId.VEDIC_CLOCK)
+        if (PanchangCardId.SUN_MOON_SUMMARY !in list) list.add(2.coerceAtMost(list.size), PanchangCardId.SUN_MOON_SUMMARY)
+        if (PanchangCardId.KALA_SUMMARY !in list) list.add(3.coerceAtMost(list.size), PanchangCardId.KALA_SUMMARY)
+        if (PanchangCardId.AYANA_RITU_SUMMARY !in list) list.add(4.coerceAtMost(list.size), PanchangCardId.AYANA_RITU_SUMMARY)
         if (PanchangCardId.ALERT_HEALTH !in list) list.add(PanchangCardId.ALERT_HEALTH)
         if (PanchangCardId.RITUCHARYA !in list) list.add(PanchangCardId.RITUCHARYA)
         if (PanchangCardId.PRAHARA !in list) list.add(PanchangCardId.PRAHARA)
         if (PanchangCardId.PLANETS_SUMMARY !in list) list.add(PanchangCardId.PLANETS_SUMMARY)
         if (PanchangCardId.SKY_VIEW !in list) list.add(PanchangCardId.SKY_VIEW)
-        if (PanchangCardId.SUBHASHITA !in list) list.add(1, PanchangCardId.SUBHASHITA)
+        if (PanchangCardId.SUBHASHITA !in list) list.add(1.coerceAtMost(list.size), PanchangCardId.SUBHASHITA)
         if (PanchangCardId.KRISHI !in list) list.add(PanchangCardId.KRISHI)
-        list
+        
+        // Filter out hidden cards
+        list.filter { it !in prefs.hiddenCardIds }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

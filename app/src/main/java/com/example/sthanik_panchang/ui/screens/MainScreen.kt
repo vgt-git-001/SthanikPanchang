@@ -342,7 +342,12 @@ fun DialogManager(
                 KrishiDetailScreen(p, uiState, onDismiss)
             }
         }
-        SettingsDialogType.CUSTOMIZE_HOME -> CustomizeHomeDialog(uiState.preferences, { viewModel.updateHomeCardOrder(it) }, onDismiss)
+        SettingsDialogType.CUSTOMIZE_HOME -> CustomizeHomeDialog(
+            preferences = uiState.preferences, 
+            onUpdateOrder = { viewModel.updateHomeCardOrder(it) }, 
+            onUpdateHidden = { viewModel.updateHiddenCardIds(it) },
+            onDismiss = onDismiss
+        )
         null -> {}
         else -> {}
     }
