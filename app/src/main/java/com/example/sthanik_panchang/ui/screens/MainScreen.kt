@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -53,6 +54,12 @@ fun MainScreen(
     // Localizers are now provided by the ViewModel to prevent main-thread lag
     val localizer = uiState.panchangLocalizer
     val knowledgeLocalizer = uiState.knowledgeLocalizer
+
+    // Hoist scroll state for derived logic
+    val listState = rememberLazyListState()
+    val isScrolled by remember {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
+    }
 
     // Refresh calculations when app is resumed from background
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -181,6 +188,7 @@ fun MainScreen(
                     PanchangTopBar(
                         appTitle = uiState.todayPanchang?.labels?.appTitle ?: stringResource(R.string.app_title),
                         cityName = cityName,
+                        isScrolled = isScrolled,
                         onMenuClick = { scope.launch { drawerState.open() } }
                     )
                 }
@@ -226,6 +234,7 @@ fun MainScreen(
                             subhashitaLabels = uiState.subhashitaLabels,
                             prefs = uiState.preferences,
                             isTodaySelected = isTodaySelected,
+                            listState = listState,
                             onSelectDate = { showDatePicker = true },
                             onResetToday = { viewModel.updateSelectedDate(System.currentTimeMillis()) },
                             onClickJulian = { activeDialog = SettingsDialogType.JULIAN_DETAIL },

@@ -2,15 +2,17 @@ package com.example.sthanik_panchang.ui.components
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -32,6 +34,7 @@ fun PanchangDisplay(
     subhashitaLabels: SubhashitaLabels?,
     prefs: AppPreferences,
     isTodaySelected: Boolean,
+    listState: LazyListState, // Hoisted for scroll-dependent logic
     onSelectDate: () -> Unit,
     onResetToday: () -> Unit,
     onClickJulian: () -> Unit,
@@ -85,6 +88,7 @@ fun PanchangDisplay(
     }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(16.dp)
@@ -135,19 +139,48 @@ fun PanchangCardDispatcher(
     uiState: PanchangUiState? = null,
     onClickKrishi: () -> Unit = {}
 ) {
+    // Optimization: Move string formatting out of the direct composition block if possible
+    // For grid cards, we pre-format the 'Ends at' text
+    val labels = todayPanchang.labels
+    
     when (id) {
         PanchangCardId.VARA_SUMMARY -> VaraHeroCard(todayPanchang, localizer, prefs, onClickVara, modifier)
         PanchangCardId.VEDIC_CLOCK -> VedicClockCard(todayPanchang, localizer, modifier)
-        PanchangCardId.TITHI -> M3GridCard(todayPanchang.labels.tithi, todayPanchang.tithi.name, todayPanchang.tithi.endTimeLocal, { todayPanchang.tithi.progress.toFloat() }, localizer, modifier)
-        PanchangCardId.NAKSHATRA -> M3GridCard(todayPanchang.labels.nakshatra, todayPanchang.nakshatra.name, todayPanchang.nakshatra.endTimeLocal, { todayPanchang.nakshatra.progress.toFloat() }, localizer, modifier)
-        PanchangCardId.YOGA -> M3GridCard(todayPanchang.labels.yoga, todayPanchang.yoga.name, todayPanchang.yoga.endTimeLocal, { todayPanchang.yoga.progress.toFloat() }, localizer, modifier)
-        PanchangCardId.KARANA -> M3GridCard(todayPanchang.labels.karana, todayPanchang.karana.name, todayPanchang.karana.endTimeLocal, { todayPanchang.karana.progress.toFloat() }, localizer, modifier)
+        
+        PanchangCardId.TITHI -> {
+            val endTime = remember(todayPanchang.tithi.endTimeLocal, localizer) {
+                localizer.formatNumber(labels.endsAt.format(todayPanchang.tithi.endTimeLocal))
+            }
+            M3GridCard(labels.tithi, todayPanchang.tithi.name, endTime, { todayPanchang.tithi.progress.toFloat() }, localizer, modifier)
+        }
+        PanchangCardId.NAKSHATRA -> {
+            val endTime = remember(todayPanchang.nakshatra.endTimeLocal, localizer) {
+                localizer.formatNumber(labels.endsAt.format(todayPanchang.nakshatra.endTimeLocal))
+            }
+            M3GridCard(labels.nakshatra, todayPanchang.nakshatra.name, endTime, { todayPanchang.nakshatra.progress.toFloat() }, localizer, modifier)
+        }
+        PanchangCardId.YOGA -> {
+            val endTime = remember(todayPanchang.yoga.endTimeLocal, localizer) {
+                localizer.formatNumber(labels.endsAt.format(todayPanchang.yoga.endTimeLocal))
+            }
+            M3GridCard(labels.yoga, todayPanchang.yoga.name, endTime, { todayPanchang.yoga.progress.toFloat() }, localizer, modifier)
+        }
+        PanchangCardId.KARANA -> {
+            val endTime = remember(todayPanchang.karana.endTimeLocal, localizer) {
+                localizer.formatNumber(labels.endsAt.format(todayPanchang.karana.endTimeLocal))
+            }
+            M3GridCard(labels.karana, todayPanchang.karana.name, endTime, { todayPanchang.karana.progress.toFloat() }, localizer, modifier)
+        }
         PanchangCardId.PRAHARA -> {
             val cp = todayPanchang.currentPrahara
             if (cp != null) {
-                M3GridCard(todayPanchang.labels.currentPrahara, cp.name, cp.endTimeLocal, { cp.progress.toFloat() }, localizer, modifier)
+                val endTime = remember(cp.endTimeLocal, localizer) {
+                    localizer.formatNumber(labels.endsAt.format(cp.endTimeLocal))
+                }
+                M3GridCard(labels.currentPrahara, cp.name, endTime, { cp.progress.toFloat() }, localizer, modifier)
             } else Spacer(modifier)
         }
+        
         PanchangCardId.PLANETS_SUMMARY -> PlanetsSummaryCard(todayPanchang, localizer, onClickPlanets, modifier)
         PanchangCardId.MUHURTA -> MuhurtaCard(todayPanchang, localizer, modifier)
         PanchangCardId.SANDHYA_TIMES -> SandhyaTimesCard(todayPanchang, localizer, modifier)
@@ -174,10 +207,23 @@ fun PanchangCardDispatcher(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PanchangTopBar(appTitle: String, cityName: String, onMenuClick: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
+fun PanchangTopBar(
+    appTitle: String, 
+    cityName: String, 
+    isScrolled: Boolean, // New: reacts to scroll
+    onMenuClick: () -> Unit, 
+    actions: @Composable RowScope.() -> Unit = {}
+) {
     val menuPainter = rememberVectorPainter(Icons.Default.Menu)
     val locationPainter = rememberVectorPainter(Icons.Default.LocationOn)
     
+    // Dynamic container color based on scroll state
+    val containerColor = if (isScrolled) {
+        MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
+
     TopAppBar(
         title = {
             Column {
@@ -190,6 +236,7 @@ fun PanchangTopBar(appTitle: String, cityName: String, onMenuClick: () -> Unit, 
             }
         },
         navigationIcon = { IconButton(onClick = onMenuClick) { Icon(menuPainter, null) } },
-        actions = actions
+        actions = actions,
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = containerColor)
     )
 }
