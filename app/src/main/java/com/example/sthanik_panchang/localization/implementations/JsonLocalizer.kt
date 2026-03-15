@@ -8,6 +8,9 @@ import swisseph.SweConst
 class JsonLocalizer(private val data: LanguageData) : PanchangLocalizer {
     override val labels: UiLabels = data.labels
 
+    // Pre-calculate the digit mapping to avoid logic inside the loop
+    private val digitMap: CharArray? = data.digits?.toCharArray()
+
     override fun getTithiName(number: Int): String = data.tithis.getOrElse(number - 1) { "Tithi $number" }
     
     override fun getNakshatraName(number: Int): String = data.nakshatras.getOrElse(number - 1) { "Naksatra $number" }
@@ -88,18 +91,19 @@ class JsonLocalizer(private val data: LanguageData) : PanchangLocalizer {
 
     override fun formatNumber(number: Any): String {
         val input = number.toString()
-        val localizedDigits = data.digits ?: return input
-        if (localizedDigits.length < 10) return input
+        val mapping = digitMap ?: return input
+        if (mapping.size < 10) return input
 
-        val sb = StringBuilder(input.length)
-        for (char in input) {
-            if (char in '0'..'9') {
-                sb.append(localizedDigits[char.code - 48])
+        val result = CharArray(input.length)
+        for (i in input.indices) {
+            val char = input[i]
+            result[i] = if (char in '0'..'9') {
+                mapping[char.code - 48]
             } else {
-                sb.append(char)
+                char
             }
         }
-        return sb.toString()
+        return String(result)
     }
 
     override fun formatTime(hour: Int, minute: Int): String {

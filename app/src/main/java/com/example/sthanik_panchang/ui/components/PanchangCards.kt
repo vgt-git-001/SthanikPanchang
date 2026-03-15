@@ -10,6 +10,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -23,7 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -45,6 +46,115 @@ import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 import kotlin.math.floor
+
+@Composable
+fun SunMoonSummaryCard(panchang: SthanikPanchang, localizer: PanchangLocalizer, timezoneId: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val sunPainter = rememberVectorPainter(Icons.Default.WbSunny)
+    val twilightPainter = rememberVectorPainter(Icons.Default.WbTwilight)
+    val moon1Painter = rememberVectorPainter(Icons.Default.Brightness2)
+    val moon2Painter = rememberVectorPainter(Icons.Default.Brightness3)
+    val openPainter = rememberVectorPainter(Icons.Default.OpenInFull)
+
+    Card(
+        modifier = modifier
+            .aspectRatio(1f)
+            .clickable { onClick() },
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = RoundedCornerShape(28.dp)
+    ) {
+        Column(modifier = Modifier
+            .padding(16.dp)
+            .fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+            Text(panchang.labels.sunMoonDetails.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, letterSpacing = 1.sp)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(sunPainter, null, modifier = Modifier.size(16.dp), tint = Color(0xFFFBC02D))
+                    Text(localizer.formatNumber(formatTime(panchang.sunrise, timezoneId)), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.weight(1f))
+                    Icon(twilightPainter, null, modifier = Modifier.size(16.dp), tint = Color(0xFFF57C00))
+                    Text(localizer.formatNumber(formatTime(panchang.sunset, timezoneId)), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(moon1Painter, null, modifier = Modifier.size(16.dp), tint = Color(0xFF90A4AE))
+                    Text(panchang.moonrise?.let { localizer.formatNumber(formatTime(it, timezoneId)) } ?: "--:--", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.weight(1f))
+                    Icon(moon2Painter, null, modifier = Modifier.size(16.dp), tint = Color(0xFF78909C))
+                    Text(panchang.moonset?.let { localizer.formatNumber(formatTime(it, timezoneId)) } ?: "--:--", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Icon(openPainter, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+            }
+        }
+    }
+}
+
+@Composable
+fun M3GridCard(
+    label: String,
+    value: String,
+    endTime: String?,
+    progress: () -> Float,
+    localizer: PanchangLocalizer,
+    modifier: Modifier = Modifier
+) {
+    val configuration = LocalConfiguration.current
+    val isTablet = configuration.screenWidthDp >= 600
+
+    val internalPadding = if (isTablet) 24.dp else 18.dp
+    val titleStyle = if (isTablet) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall
+    val headStyle = if (isTablet) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineSmall
+
+    Card(
+        modifier = modifier.aspectRatio(1f),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = RoundedCornerShape(28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(internalPadding)
+                .fillMaxSize(),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = label.uppercase(),
+                style = titleStyle,
+                color = MaterialTheme.colorScheme.primary,
+                letterSpacing = 1.2.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                    fontWeight = FontWeight.Medium
+                )
+
+                if (endTime != null) {
+                    Text(
+                        text = localizer.formatNumber("Ends $endTime"),
+                        style = headStyle,
+                        fontWeight = FontWeight.Black,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+
+            LinearProgressIndicator(
+                progress = { progress().coerceIn(0f, 1f) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(if (isTablet) 10.dp else 8.dp)
+                    .clip(CircleShape),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
+                strokeCap = StrokeCap.Round
+            )
+        }
+    }
+}
 
 @Composable
 fun AyanaRituCard(panchang: SthanikPanchang, modifier: Modifier = Modifier) {
@@ -78,6 +188,7 @@ fun RitucharyaCard(
 ) {
     val rituInfo = knowledgeLocalizer.getRitucharya(panchang.solarMonthNumber)
     val labels = knowledgeLocalizer.ritucharyaLabels
+    val openPainter = rememberVectorPainter(Icons.Default.OpenInFull)
 
     Card(
         modifier = modifier
@@ -126,7 +237,7 @@ fun RitucharyaCard(
             }
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                Icon(Icons.Default.OpenInFull, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                Icon(openPainter, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
             }
         }
     }
@@ -175,43 +286,8 @@ fun SubhashitaCard(
 }
 
 @Composable
-fun SunMoonSummaryCard(panchang: SthanikPanchang, localizer: PanchangLocalizer, timezoneId: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Card(
-        modifier = modifier
-            .aspectRatio(1f)
-            .clickable { onClick() },
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        shape = RoundedCornerShape(28.dp)
-    ) {
-        Column(modifier = Modifier
-            .padding(16.dp)
-            .fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-            Text(panchang.labels.sunMoonDetails.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, letterSpacing = 1.sp)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Default.WbSunny, null, modifier = Modifier.size(16.dp), tint = Color(0xFFFBC02D))
-                    Text(localizer.formatNumber(formatTime(panchang.sunrise, timezoneId)), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.weight(1f))
-                    Icon(Icons.Default.WbTwilight, null, modifier = Modifier.size(16.dp), tint = Color(0xFFF57C00))
-                    Text(localizer.formatNumber(formatTime(panchang.sunset, timezoneId)), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Default.Brightness2, null, modifier = Modifier.size(16.dp), tint = Color(0xFF90A4AE))
-                    Text(panchang.moonrise?.let { localizer.formatNumber(formatTime(it, timezoneId)) } ?: "--:--", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.weight(1f))
-                    Icon(Icons.Default.Brightness3, null, modifier = Modifier.size(16.dp), tint = Color(0xFF78909C))
-                    Text(panchang.moonset?.let { localizer.formatNumber(formatTime(it, timezoneId)) } ?: "--:--", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                }
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                Icon(Icons.Default.OpenInFull, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
-            }
-        }
-    }
-}
-
-@Composable
 fun KalaSummaryCard(panchang: SthanikPanchang, localizer: PanchangLocalizer, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val openPainter = rememberVectorPainter(Icons.Default.OpenInFull)
     Card(
         modifier = modifier
             .aspectRatio(1f)
@@ -229,7 +305,7 @@ fun KalaSummaryCard(panchang: SthanikPanchang, localizer: PanchangLocalizer, onC
                 KalaSummaryRow(panchang.labels.gulikaKaalam, panchang.gulikaKaalam, localizer)
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                Icon(Icons.Default.OpenInFull, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                Icon(openPainter, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
             }
         }
     }
@@ -246,6 +322,9 @@ fun KalaSummaryRow(label: String, window: TimeWindow?, localizer: PanchangLocali
 @Composable
 fun SkyViewCard(panchang: SthanikPanchang, modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val explorePainter = rememberVectorPainter(Icons.Default.Explore)
+    val openPainter = rememberVectorPainter(Icons.Default.OpenInFull)
+    
     Card(
         modifier = modifier
             .aspectRatio(1f)
@@ -269,7 +348,7 @@ fun SkyViewCard(panchang: SthanikPanchang, modifier: Modifier = Modifier) {
             Text("SKY VIEW", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, letterSpacing = 1.sp)
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                 Icon(
-                    Icons.Default.Explore,
+                    explorePainter,
                     contentDescription = null,
                     modifier = Modifier.size(48.dp),
                     tint = MaterialTheme.colorScheme.primary
@@ -278,7 +357,7 @@ fun SkyViewCard(panchang: SthanikPanchang, modifier: Modifier = Modifier) {
                 Text("Explore Sky", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                Icon(Icons.Default.OpenInFull, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                Icon(openPainter, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
             }
         }
     }
@@ -329,6 +408,14 @@ fun NotificationHealthTile(context: Context, modifier: Modifier = Modifier) {
         }
     }
 
+    val statusIcon = when(healthStatus) {
+        HealthState.PERFECT -> Icons.Default.CheckCircle
+        HealthState.WARNING_BATTERY_RESTRICTED -> Icons.Default.BatteryAlert
+        HealthState.INFO_DND_ACTIVE -> Icons.Default.DoNotDisturbOn
+        else -> Icons.Default.Error
+    }
+    val iconPainter = rememberVectorPainter(statusIcon)
+
     Card(
         modifier = modifier
             .aspectRatio(1f),
@@ -356,12 +443,7 @@ fun NotificationHealthTile(context: Context, modifier: Modifier = Modifier) {
             )
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(
-                    imageVector = when(healthStatus) {
-                        HealthState.PERFECT -> Icons.Default.CheckCircle
-                        HealthState.WARNING_BATTERY_RESTRICTED -> Icons.Default.BatteryAlert
-                        HealthState.INFO_DND_ACTIVE -> Icons.Default.DoNotDisturbOn
-                        else -> Icons.Default.Error
-                    },
+                    iconPainter,
                     contentDescription = null,
                     tint = when(healthStatus) {
                         HealthState.PERFECT -> MaterialTheme.colorScheme.primary
@@ -535,73 +617,6 @@ fun VedicUnitItem(label: String, value: Int, localizer: PanchangLocalizer) {
 }
 
 @Composable
-fun M3GridCard(
-    label: String,
-    value: String,
-    endTime: String?,
-    progress: () -> Float,
-    localizer: PanchangLocalizer,
-    modifier: Modifier = Modifier
-) {
-    val configuration = LocalConfiguration.current
-    val isTablet = configuration.screenWidthDp >= 600
-
-    val internalPadding = if (isTablet) 24.dp else 18.dp
-    val titleStyle = if (isTablet) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall
-    val headStyle = if (isTablet) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineSmall
-
-    Card(
-        modifier = modifier.aspectRatio(1f),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        shape = RoundedCornerShape(28.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .padding(internalPadding)
-                .fillMaxSize(),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = label.uppercase(),
-                style = titleStyle,
-                color = MaterialTheme.colorScheme.primary,
-                letterSpacing = 1.2.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
-
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                    fontWeight = FontWeight.Medium
-                )
-
-                if (endTime != null) {
-                    Text(
-                        text = localizer.formatNumber("Ends $endTime"),
-                        style = headStyle,
-                        fontWeight = FontWeight.Black,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-            }
-
-            LinearProgressIndicator(
-                progress = { progress().coerceIn(0f, 1f) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(if (isTablet) 10.dp else 8.dp)
-                    .clip(CircleShape),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
-                strokeCap = StrokeCap.Round
-            )
-        }
-    }
-}
-
-@Composable
 fun MuhurtaCard(panchang: SthanikPanchang, localizer: PanchangLocalizer, modifier: Modifier = Modifier) {
     var currentTime by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -664,6 +679,9 @@ fun SandhyaRow(label: String, start: String, end: String, localizer: PanchangLoc
 
 @Composable
 fun GregorianDetailsCard(panchang: SthanikPanchang, localizer: PanchangLocalizer, timezoneId: String, isTodaySelected: Boolean, onSelectDate: () -> Unit, onResetToday: () -> Unit, onClickJulian: () -> Unit, modifier: Modifier = Modifier) {
+    val calPainter = rememberVectorPainter(Icons.Default.CalendarMonth)
+    val resetPainter = rememberVectorPainter(Icons.Default.RestartAlt)
+    
     Surface(shape = RoundedCornerShape(28.dp), tonalElevation = 1.dp, modifier = modifier
         .fillMaxWidth()
         .clickable { onClickJulian() }) {
@@ -673,8 +691,8 @@ fun GregorianDetailsCard(panchang: SthanikPanchang, localizer: PanchangLocalizer
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Western Calendar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
                 Row {
-                    IconButton(onClick = onSelectDate) { Icon(Icons.Default.CalendarMonth, null, tint = MaterialTheme.colorScheme.primary) }
-                    if (!isTodaySelected) IconButton(onClick = onResetToday) { Icon(Icons.Default.RestartAlt, null, tint = MaterialTheme.colorScheme.secondary) }
+                    IconButton(onClick = onSelectDate) { Icon(calPainter, null, tint = MaterialTheme.colorScheme.primary) }
+                    if (!isTodaySelected) IconButton(onClick = onResetToday) { Icon(resetPainter, null, tint = MaterialTheme.colorScheme.secondary) }
                 }
             }
             Spacer(Modifier.height(16.dp))
@@ -708,11 +726,12 @@ fun GregorianDetailsCard(panchang: SthanikPanchang, localizer: PanchangLocalizer
 
 @Composable
 fun TransitionItem(label: String, from: String, to: String, at: String, localizer: PanchangLocalizer) {
+    val todayPainter = rememberVectorPainter(Icons.Default.Today)
     Column {
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(from, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-            Icon(Icons.Default.Today, null, modifier = Modifier
+            Icon(todayPainter, null, modifier = Modifier
                 .size(16.dp)
                 .padding(horizontal = 4.dp), tint = MaterialTheme.colorScheme.outline)
             Text(to, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
@@ -725,7 +744,8 @@ fun TransitionItem(label: String, from: String, to: String, at: String, localize
 @Composable
 fun PlanetsSummaryCard(panchang: SthanikPanchang, localizer: PanchangLocalizer, onClick: () -> Unit, modifier: Modifier = Modifier) {
     var planetIndex by remember { mutableIntStateOf(0) }
-    val planets = panchang.planetPositions.filter { it.planetId != 100 }
+    val planets = remember(panchang.planetPositions) { panchang.planetPositions.filter { it.planetId != 100 } }
+    val openPainter = rememberVectorPainter(Icons.Default.OpenInFull)
 
     LaunchedEffect(planets) {
         if (planets.isNotEmpty()) {
@@ -773,7 +793,7 @@ fun PlanetsSummaryCard(panchang: SthanikPanchang, localizer: PanchangLocalizer, 
             }
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                Icon(Icons.Default.OpenInFull, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                Icon(openPainter, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
             }
         }
     }
@@ -787,7 +807,10 @@ fun KrishiCard(
     modifier: Modifier = Modifier
 ) {
     val labels = uiState.krishiLabels
-    val solarGuidelines = uiState.krishiSolarData?.krishi_ritu_guidelines?.find { it.ritu == panchang.ritu }
+    val solarGuidelines = remember(uiState.krishiSolarData, panchang.ritu) { 
+        uiState.krishiSolarData?.krishi_ritu_guidelines?.find { it.ritu == panchang.ritu } 
+    }
+    val agriPainter = rememberVectorPainter(Icons.Default.Agriculture)
     
     Card(
         modifier = modifier
@@ -838,7 +861,7 @@ fun KrishiCard(
             }
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                Icon(Icons.Default.Agriculture, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                Icon(agriPainter, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
             }
         }
     }

@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -44,11 +45,10 @@ fun PanchangDisplay(
 ) {
     val config = LocalConfiguration.current
     val gridCols = if (config.screenWidthDp < 600) 2 else 4
-    val gridIds = setOf(PanchangCardId.TITHI, PanchangCardId.NAKSHATRA, PanchangCardId.YOGA, PanchangCardId.KARANA, PanchangCardId.PRAHARA, PanchangCardId.ALERT_HEALTH, PanchangCardId.PLANETS_SUMMARY, PanchangCardId.SKY_VIEW, PanchangCardId.SUN_MOON_SUMMARY, PanchangCardId.KALA_SUMMARY, PanchangCardId.AYANA_RITU_SUMMARY, PanchangCardId.RITUCHARYA, PanchangCardId.KRISHI)
+    val gridIds = remember { setOf(PanchangCardId.TITHI, PanchangCardId.NAKSHATRA, PanchangCardId.YOGA, PanchangCardId.KARANA, PanchangCardId.PRAHARA, PanchangCardId.ALERT_HEALTH, PanchangCardId.PLANETS_SUMMARY, PanchangCardId.SKY_VIEW, PanchangCardId.SUN_MOON_SUMMARY, PanchangCardId.KALA_SUMMARY, PanchangCardId.AYANA_RITU_SUMMARY, PanchangCardId.RITUCHARYA, PanchangCardId.KRISHI) }
 
     val processedItems = remember(prefs.homeCardOrder, prefs.hiddenCardIds, gridCols) {
         val list = prefs.homeCardOrder.toMutableList()
-        // Ensure all required/new IDs are present to match home screen logic
         if (PanchangCardId.VEDIC_CLOCK !in list) list.add(1.coerceAtMost(list.size), PanchangCardId.VEDIC_CLOCK)
         if (PanchangCardId.SUN_MOON_SUMMARY !in list) list.add(2.coerceAtMost(list.size), PanchangCardId.SUN_MOON_SUMMARY)
         if (PanchangCardId.KALA_SUMMARY !in list) list.add(3.coerceAtMost(list.size), PanchangCardId.KALA_SUMMARY)
@@ -89,7 +89,11 @@ fun PanchangDisplay(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(16.dp)
     ) {
-        items(processedItems) { batch ->
+        items(
+            items = processedItems,
+            key = { batch -> batch.joinToString("-") { it.name } },
+            contentType = { batch -> if (batch.size > 1) "grid_row" else batch[0].name }
+        ) { batch ->
             if (batch.size > 1 || (batch.isNotEmpty() && batch[0] in gridIds)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     batch.forEach { bid ->
@@ -171,18 +175,21 @@ fun PanchangCardDispatcher(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PanchangTopBar(appTitle: String, cityName: String, onMenuClick: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
+    val menuPainter = rememberVectorPainter(Icons.Default.Menu)
+    val locationPainter = rememberVectorPainter(Icons.Default.LocationOn)
+    
     TopAppBar(
         title = {
             Column {
                 Text(appTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.LocationOn, null, Modifier.size(14.dp), MaterialTheme.colorScheme.primary)
+                    Icon(locationPainter, null, Modifier.size(14.dp), MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(4.dp))
                     Text(cityName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         },
-        navigationIcon = { IconButton(onClick = onMenuClick) { Icon(Icons.Default.Menu, null) } },
+        navigationIcon = { IconButton(onClick = onMenuClick) { Icon(menuPainter, null) } },
         actions = actions
     )
 }
