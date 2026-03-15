@@ -1,6 +1,7 @@
 package com.example.sthanik_panchang.model
 
 import com.example.sthanik_panchang.localization.KnowledgeLocalizer
+import com.example.sthanik_panchang.localization.PanchangLocalizer
 
 data class PanchangUiState(
     val isLoading: Boolean = false,
@@ -16,6 +17,7 @@ data class PanchangUiState(
     val krishiNakshatraData: KrishiNakshatraData? = null,
     val krishiLabels: KrishiLabels = KrishiLabels(),
     val knowledgeLocalizer: KnowledgeLocalizer? = null,
+    val panchangLocalizer: PanchangLocalizer? = null,
     val preferences: AppPreferences = AppPreferences(),
     val homeCardOrder: List<PanchangCardId> = emptyList(),
     val selectedDate: Long = System.currentTimeMillis(),

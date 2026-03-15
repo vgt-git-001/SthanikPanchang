@@ -89,14 +89,17 @@ class JsonLocalizer(private val data: LanguageData) : PanchangLocalizer {
     override fun formatNumber(number: Any): String {
         val input = number.toString()
         val localizedDigits = data.digits ?: return input
-        
-        return input.map { char ->
-            if (char.isDigit()) {
-                localizedDigits.getOrElse(char.code - 48) { char }
+        if (localizedDigits.length < 10) return input
+
+        val sb = StringBuilder(input.length)
+        for (char in input) {
+            if (char in '0'..'9') {
+                sb.append(localizedDigits[char.code - 48])
             } else {
-                char
+                sb.append(char)
             }
-        }.joinToString("")
+        }
+        return sb.toString()
     }
 
     override fun formatTime(hour: Int, minute: Int): String {

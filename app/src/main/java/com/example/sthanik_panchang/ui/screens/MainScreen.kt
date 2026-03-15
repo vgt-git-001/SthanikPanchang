@@ -6,8 +6,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -52,13 +50,9 @@ fun MainScreen(
     var activeDialog by remember { mutableStateOf<SettingsDialogType?>(null) }
     var showDatePicker by remember { mutableStateOf(false) }
 
-    val localizer = remember(uiState.preferences.languageScript) {
-        LocalizerFactory.getLocalizer(uiState.preferences.languageScript, context)
-    }
-
-    val knowledgeLocalizer = remember(uiState.preferences.languageScript) {
-        KnowledgeLocalizerFactory.getRitucharyaLocalizer(uiState.preferences.languageScript, context)
-    }
+    // Localizers are now provided by the ViewModel to prevent main-thread lag
+    val localizer = uiState.panchangLocalizer
+    val knowledgeLocalizer = uiState.knowledgeLocalizer
 
     // Refresh calculations when app is resumed from background
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -191,28 +185,28 @@ fun MainScreen(
                     )
                 }
             ) { innerPadding ->
-                Column(
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
-                        .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    if (uiState.isLoading) {
+                    if (uiState.isLoading && uiState.todayPanchang == null) {
                         Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
                             CircularProgressIndicator()
                             Spacer(Modifier.height(16.dp))
                             Text(stringResource(R.string.calculating_panchang))
                         }
-                    } else if (uiState.error != null) {
-                        Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
+                    } else if (uiState.error != null && uiState.todayPanchang == null) {
+                        Column(
+                            Modifier.fillMaxSize().padding(16.dp), 
+                            Arrangement.Center, 
+                            Alignment.CenterHorizontally
+                        ) {
                             Text(stringResource(R.string.error_message, uiState.error!!), color = MaterialTheme.colorScheme.error)
                             Spacer(Modifier.height(16.dp))
                             Button(onClick = { viewModel.fetchLocationAndCalculate() }) { Text(stringResource(R.string.retry)) }
                         }
-                    } else if (uiState.todayPanchang != null) {
+                    } else if (uiState.todayPanchang != null && localizer != null && knowledgeLocalizer != null) {
                         val timezoneId = uiState.location?.timezoneId ?: "Asia/Kolkata"
                         val isTodaySelected = remember(uiState.selectedDate, timezoneId) {
                             val zone = TimeUtils.getSafeZoneId(timezoneId)
@@ -243,8 +237,12 @@ fun MainScreen(
                             onClickSubhashita = { activeDialog = SettingsDialogType.SUBHASHITA_DETAIL },
                             onClickKrishi = { activeDialog = SettingsDialogType.KRISHI_DETAIL }
                         )
-                    } else {
-                        Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
+                    } else if (!uiState.isLoading) {
+                        Column(
+                            Modifier.fillMaxSize().padding(16.dp), 
+                            Arrangement.Center, 
+                            Alignment.CenterHorizontally
+                        ) {
                             Text(stringResource(R.string.permission_required))
                             Spacer(Modifier.height(16.dp))
                             Button(onClick = { onRequestPermissions { if (it) viewModel.fetchLocationAndCalculate() } }) {
@@ -269,8 +267,6 @@ fun MainScreen(
         activeDialog = activeDialog,
         uiState = uiState,
         viewModel = viewModel,
-        localizer = localizer,
-        knowledgeLocalizer = knowledgeLocalizer,
         onShowDatePicker = { showDatePicker = true },
         onDismiss = { activeDialog = null }
     )
@@ -281,11 +277,14 @@ fun DialogManager(
     activeDialog: SettingsDialogType?,
     uiState: PanchangUiState,
     viewModel: PanchangViewModel,
-    localizer: com.example.sthanik_panchang.localization.PanchangLocalizer,
-    knowledgeLocalizer: com.example.sthanik_panchang.localization.KnowledgeLocalizer,
     onShowDatePicker: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val localizer = uiState.panchangLocalizer
+    val knowledgeLocalizer = uiState.knowledgeLocalizer
+
+    if (localizer == null || knowledgeLocalizer == null) return
+
     when (activeDialog) {
         SettingsDialogType.LOCATION -> { /* Handled by AnimatedVisibility overlay in MainScreen */ }
         SettingsDialogType.LANGUAGE -> LanguageSettingsDialog(uiState.preferences.languageScript, { viewModel.updateLanguageScript(it) }, onDismiss)

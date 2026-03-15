@@ -27,10 +27,8 @@ fun CustomizeHomeDialog(
     onUpdateHidden: (List<PanchangCardId>) -> Unit,
     onDismiss: () -> Unit
 ) {
-    // Replicate the order logic from PanchangDisplay for accurate current state
     val initialOrder = remember(preferences.homeCardOrder) {
         val list = preferences.homeCardOrder.toMutableList()
-        // Ensure all IDs are present at their designated spots if missing, matching home screen logic
         if (PanchangCardId.VEDIC_CLOCK !in list) list.add(1.coerceAtMost(list.size), PanchangCardId.VEDIC_CLOCK)
         if (PanchangCardId.SUN_MOON_SUMMARY !in list) list.add(2.coerceAtMost(list.size), PanchangCardId.SUN_MOON_SUMMARY)
         if (PanchangCardId.KALA_SUMMARY !in list) list.add(3.coerceAtMost(list.size), PanchangCardId.KALA_SUMMARY)
@@ -43,8 +41,8 @@ fun CustomizeHomeDialog(
         if (PanchangCardId.SUBHASHITA !in list) list.add(1.coerceAtMost(list.size), PanchangCardId.SUBHASHITA)
         if (PanchangCardId.KRISHI !in list) list.add(PanchangCardId.KRISHI)
         
-        // Final check for any other cards that might exist in enum but not in list
-        PanchangCardId.entries.forEach { if (!list.contains(it)) list.add(it) }
+        val existingIds = list.toSet()
+        PanchangCardId.entries.forEach { if (it !in existingIds) list.add(it) }
         list
     }
 
@@ -79,7 +77,7 @@ fun CustomizeHomeDialog(
         ) { padding ->
             Column(modifier = Modifier.padding(padding)) {
                 Text(
-                    "Show/hide or rearrange cards. The highlighted card is the one you last moved.",
+                    "Show/hide or rearrange cards. Highlighting shows the last moved card.",
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(16.dp),
                     color = MaterialTheme.colorScheme.outline
@@ -87,9 +85,9 @@ fun CustomizeHomeDialog(
 
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 80.dp)
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 80.dp)
                 ) {
-                    itemsIndexed(currentOrder) { index, id ->
+                    itemsIndexed(currentOrder, key = { _, id -> id.name }) { index, id ->
                         val isHidden = hiddenIds.contains(id)
                         val isLastMoved = id == lastMovedId
                         
@@ -135,57 +133,59 @@ fun HomeCardItem(
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit
 ) {
+    val displayName = remember(id) {
+        id.name.replace("_", " ").lowercase().capitalizeWords()
+    }
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(vertical = 4.dp),
         colors = CardDefaults.cardColors(
             containerColor = when {
                 isHidden -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
                 isHighlighted -> MaterialTheme.colorScheme.primaryContainer
-                else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
+                else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f)
             }
         ),
         border = if (!isHidden) {
             BorderStroke(
                 width = if (isHighlighted) 2.dp else 1.dp,
-                color = if (isHighlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                color = if (isHighlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
             )
         } else null
     ) {
-        ListItem(
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            headlineContent = {
-                Text(
-                    id.name.replace("_", " ").lowercase().capitalizeWords(),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = if (isHidden) FontWeight.Normal else FontWeight.Bold,
-                    color = when {
-                        isHidden -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-                        isHighlighted -> MaterialTheme.colorScheme.onPrimaryContainer
-                        else -> MaterialTheme.colorScheme.onPrimaryContainer
-                    }
+        // Optimized Row instead of heavy ListItem
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onToggleVisibility) {
+                Icon(
+                    if (isHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                    contentDescription = "Toggle Visibility",
+                    tint = if (isHidden) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary
                 )
-            },
-            leadingContent = {
-                IconButton(onClick = onToggleVisibility) {
-                    Icon(
-                        if (isHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                        contentDescription = "Toggle Visibility",
-                        tint = if (isHidden) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary
-                    )
+            }
+            
+            Text(
+                text = displayName,
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = if (isHidden) FontWeight.Normal else FontWeight.Bold,
+                color = if (isHidden) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f) else MaterialTheme.colorScheme.onPrimaryContainer
+            )
+
+            Row {
+                IconButton(onClick = onMoveUp, enabled = !isFirst) {
+                    Icon(Icons.Default.KeyboardArrowUp, "Move Up", modifier = Modifier.size(24.dp))
                 }
-            },
-            trailingContent = {
-                Row {
-                    IconButton(onClick = onMoveUp, enabled = !isFirst) {
-                        Icon(Icons.Default.KeyboardArrowUp, "Move Up")
-                    }
-                    IconButton(onClick = onMoveDown, enabled = !isLast) {
-                        Icon(Icons.Default.KeyboardArrowDown, "Move Down")
-                    }
+                IconButton(onClick = onMoveDown, enabled = !isLast) {
+                    Icon(Icons.Default.KeyboardArrowDown, "Move Down", modifier = Modifier.size(24.dp))
                 }
             }
-        )
+        }
     }
 }

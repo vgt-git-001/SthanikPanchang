@@ -7,12 +7,16 @@ import com.example.sthanik_panchang.model.LanguageScript
 import com.example.sthanik_panchang.localization.implementations.JsonLocalizer
 import com.example.sthanik_panchang.localization.implementations.DefaultLocalizer
 import kotlinx.serialization.json.Json
+import java.util.concurrent.ConcurrentHashMap
 
 object LocalizerFactory {
     private val json = Json { 
         ignoreUnknownKeys = true 
         coerceInputValues = true
     }
+
+    // Cache to prevent expensive re-parsing of JSON files
+    private val cache = ConcurrentHashMap<Pair<LanguageScript, Boolean>, PanchangLocalizer>()
 
     /**
      * Gets a localizer based on the selected LanguageScript.
@@ -27,7 +31,10 @@ object LocalizerFactory {
             LanguageScript.TELUGU -> LanguageConfig.TELUGU to false
         }
 
-        return getLocalizerByConfig(context, config, useIast)
+        val cacheKey = script to useIast
+        return cache.getOrPut(cacheKey) {
+            getLocalizerByConfig(context, config, useIast)
+        }
     }
 
     /**

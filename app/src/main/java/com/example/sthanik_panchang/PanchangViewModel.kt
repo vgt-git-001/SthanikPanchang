@@ -56,7 +56,7 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
     private val json = Json { ignoreUnknownKeys = true }
 
     init {
-        // Initialize Ephemeris Files
+        // Initialize Ephemeris Files and Localizers in background
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 loadSubhashitas()
@@ -81,13 +81,16 @@ class PanchangViewModel(application: Application) : AndroidViewModel(application
                 
                 preferencesManager.preferencesFlow.collectLatest { prefs ->
                     val oldPrefs = _uiState.value.preferences
-                    _uiState.update { it.copy(preferences = prefs) }
                     
-                    // Update Knowledge Localizer if script changed
-                    if (oldPrefs.languageScript != prefs.languageScript || _uiState.value.knowledgeLocalizer == null) {
-                        val kl = KnowledgeLocalizerFactory.getRitucharyaLocalizer(prefs.languageScript, getApplication())
-                        _uiState.update { it.copy(knowledgeLocalizer = kl) }
-                    }
+                    // Pre-load localizers in background thread
+                    val kl = KnowledgeLocalizerFactory.getRitucharyaLocalizer(prefs.languageScript, getApplication())
+                    val pl = LocalizerFactory.getLocalizer(prefs.languageScript, getApplication())
+                    
+                    _uiState.update { it.copy(
+                        preferences = prefs,
+                        knowledgeLocalizer = kl,
+                        panchangLocalizer = pl
+                    ) }
 
                     updateSubhashitaLabels(prefs.languageScript)
 

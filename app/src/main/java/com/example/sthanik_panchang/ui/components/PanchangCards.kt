@@ -23,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -593,10 +592,7 @@ fun M3GridCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(if (isTablet) 10.dp else 8.dp)
-                    .clip(CircleShape)
-                    .graphicsLayer {
-                        clip = true
-                    },
+                    .clip(CircleShape),
                 color = MaterialTheme.colorScheme.primary,
                 trackColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
                 strokeCap = StrokeCap.Round

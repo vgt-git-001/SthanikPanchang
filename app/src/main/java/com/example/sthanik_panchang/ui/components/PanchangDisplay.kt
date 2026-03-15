@@ -1,6 +1,8 @@
 package com.example.sthanik_panchang.ui.components
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Menu
@@ -44,7 +46,7 @@ fun PanchangDisplay(
     val gridCols = if (config.screenWidthDp < 600) 2 else 4
     val gridIds = setOf(PanchangCardId.TITHI, PanchangCardId.NAKSHATRA, PanchangCardId.YOGA, PanchangCardId.KARANA, PanchangCardId.PRAHARA, PanchangCardId.ALERT_HEALTH, PanchangCardId.PLANETS_SUMMARY, PanchangCardId.SKY_VIEW, PanchangCardId.SUN_MOON_SUMMARY, PanchangCardId.KALA_SUMMARY, PanchangCardId.AYANA_RITU_SUMMARY, PanchangCardId.RITUCHARYA, PanchangCardId.KRISHI)
 
-    val cardOrder = remember(prefs.homeCardOrder, prefs.hiddenCardIds) {
+    val processedItems = remember(prefs.homeCardOrder, prefs.hiddenCardIds, gridCols) {
         val list = prefs.homeCardOrder.toMutableList()
         // Ensure all required/new IDs are present to match home screen logic
         if (PanchangCardId.VEDIC_CLOCK !in list) list.add(1.coerceAtMost(list.size), PanchangCardId.VEDIC_CLOCK)
@@ -59,26 +61,46 @@ fun PanchangDisplay(
         if (PanchangCardId.SUBHASHITA !in list) list.add(1.coerceAtMost(list.size), PanchangCardId.SUBHASHITA)
         if (PanchangCardId.KRISHI !in list) list.add(PanchangCardId.KRISHI)
         
-        // Filter out hidden cards
-        list.filter { it !in prefs.hiddenCardIds }
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val filteredList = list.filter { it !in prefs.hiddenCardIds }
+        
+        val finalItems = mutableListOf<List<PanchangCardId>>()
         var i = 0
-        while (i < cardOrder.size) {
-            val id = cardOrder[i]
+        while (i < filteredList.size) {
+            val id = filteredList[i]
             if (id in gridIds) {
                 val batch = mutableListOf<PanchangCardId>()
                 var j = i
-                while (j < cardOrder.size && cardOrder[j] in gridIds && batch.size < gridCols) { batch.add(cardOrder[j]); j++ }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    batch.forEach { bid -> PanchangCardDispatcher(bid, todayPanchang, selectedPanchang, localizer, timezoneId, prefs, isTodaySelected, onSelectDate, onResetToday, onClickJulian, onClickPlanets, onClickSunMoon, onClickKala, onClickVara, onClickRitu, Modifier.weight(1f), knowledgeLocalizer, subhashita, subhashitaLabels, onClickSubhashita, uiState, onClickKrishi) }
-                    repeat(gridCols - batch.size) { Spacer(Modifier.weight(1f)) }
+                while (j < filteredList.size && filteredList[j] in gridIds && batch.size < gridCols) {
+                    batch.add(filteredList[j])
+                    j++
                 }
+                finalItems.add(batch)
                 i = j
             } else {
-                PanchangCardDispatcher(id, todayPanchang, selectedPanchang, localizer, timezoneId, prefs, isTodaySelected, onSelectDate, onResetToday, onClickJulian, onClickPlanets, onClickSunMoon, onClickKala, onClickVara, onClickRitu, Modifier.fillMaxWidth(), knowledgeLocalizer, subhashita, subhashitaLabels, onClickSubhashita, uiState, onClickKrishi)
+                finalItems.add(listOf(id))
                 i++
+            }
+        }
+        finalItems
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(16.dp)
+    ) {
+        items(processedItems) { batch ->
+            if (batch.size > 1 || (batch.isNotEmpty() && batch[0] in gridIds)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    batch.forEach { bid ->
+                        PanchangCardDispatcher(bid, todayPanchang, selectedPanchang, localizer, timezoneId, prefs, isTodaySelected, onSelectDate, onResetToday, onClickJulian, onClickPlanets, onClickSunMoon, onClickKala, onClickVara, onClickRitu, Modifier.weight(1f), knowledgeLocalizer, subhashita, subhashitaLabels, onClickSubhashita, uiState, onClickKrishi)
+                    }
+                    if (batch.size < gridCols) {
+                        repeat(gridCols - batch.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            } else if (batch.isNotEmpty()) {
+                PanchangCardDispatcher(batch[0], todayPanchang, selectedPanchang, localizer, timezoneId, prefs, isTodaySelected, onSelectDate, onResetToday, onClickJulian, onClickPlanets, onClickSunMoon, onClickKala, onClickVara, onClickRitu, Modifier.fillMaxWidth(), knowledgeLocalizer, subhashita, subhashitaLabels, onClickSubhashita, uiState, onClickKrishi)
             }
         }
     }
